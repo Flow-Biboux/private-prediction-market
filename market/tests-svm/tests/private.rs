@@ -33,6 +33,8 @@ const BAD_REVEAL: u32 = 6019;
 const REVEAL_CLOSED: u32 = 6020;
 const ALREADY_REVEALED: u32 = 6021;
 const REVEAL_OPEN: u32 = 6022;
+const BAD_DATA: u32 = 6000;
+const ALREADY_INIT: u32 = 6002;
 use sha2::{Digest, Sha256};
 fn recv() -> Address {
     RECEIVER.parse().unwrap()
@@ -417,6 +419,93 @@ fn t11_commit_rejected_on_public_market() {
     let cm = pid();
     w.svm.set_account(cm, prog_acct(w.prog, 112)).unwrap();
     assert_eq!(commit_raw(&mut w, &kp, cm, [1u8; 32]), Err(WRONG_MODE));
+}
+
+#[test]
+fn t12_commit_rejected_at_close_slot_and_nothing_is_charged() {
+    let (mut w, _p) = new_private(STRIKE, CLOSE, WIN, RW);
+    let kp = Keypair::new();
+    w.svm.airdrop(&kp.pubkey(), 10 * SOL).unwrap();
+    let cm = pid();
+    w.svm.set_account(cm, prog_acct(w.prog, 112)).unwrap();
+    let c = commitment(1, &[9u8; 32], &w.market, &kp.pubkey());
+    w.svm.warp_to_slot(CLOSE); // betting is closed AT close_slot
+    let before = bal(&w, &w.market);
+    assert_eq!(commit_raw(&mut w, &kp, cm, c), Err(BETTING_CLOSED));
+    let mk = w.market;
+    assert_eq!(bal(&w, &mk), before, "no stake moved");
+    assert!(data(&w, &cm).iter().all(|b| *b == 0), "commit account untouched");
+}
+
+#[test]
+fn t13_cannot_overwrite_an_existing_commit_account() {
+    let (mut w, _p) = new_private(STRIKE, CLOSE, WIN, RW);
+    let a = place(&mut w, 1, 1);
+    let before_commit = data(&w, &a.cm);
+    let before_market = data(&w, &w.market);
+    let mallory = Keypair::new();
+    w.svm.airdrop(&mallory.pubkey(), 10 * SOL).unwrap();
+    let c = commitment(2, &[3u8; 32], &w.market, &mallory.pubkey());
+    assert_eq!(commit_raw(&mut w, &mallory, a.cm, c), Err(ALREADY_INIT));
+    assert_eq!(data(&w, &a.cm), before_commit, "victim commit intact");
+    assert_eq!(data(&w, &w.market), before_market, "market counters intact");
+}
+
+#[test]
+fn t14_reveal_side_must_be_1_or_2_even_with_a_matching_hash() {
+    let (mut w, _p) = new_private(STRIKE, CLOSE, WIN, RW);
+    let kp = Keypair::new();
+    w.svm.airdrop(&kp.pubkey(), 10 * SOL).unwrap();
+    let cm = pid();
+    w.svm.set_account(cm, prog_acct(w.prog, 112)).unwrap();
+    let salt = [5u8; 32];
+    let c3 = commitment(3, &salt, &w.market, &kp.pubkey());
+    commit_raw(&mut w, &kp, cm, c3).unwrap();
+    let b = Bet { kp, cm, side: 3, salt };
+    w.svm.warp_to_slot(CLOSE + 1);
+    assert_eq!(reveal(&mut w, &b), Err(BAD_DATA));
+    assert_eq!(rd(&data(&w, &w.market), 40), 0, "yes_total unchanged");
+    assert_eq!(rd(&data(&w, &w.market), 48), 0, "no_total unchanged");
+}
+
+#[test]
+fn t15_commit_account_must_be_program_owned() {
+    let (mut w, _p) = new_private(STRIKE, CLOSE, WIN, RW);
+    let kp = Keypair::new();
+    w.svm.airdrop(&kp.pubkey(), 10 * SOL).unwrap();
+    let cm = pid();
+    let mut acct = prog_acct(w.prog, 112);
+    acct.owner = Address::default(); // system-owned, not ours
+    w.svm.set_account(cm, acct).unwrap();
+    let c = commitment(1, &[1u8; 32], &w.market, &kp.pubkey());
+    assert_eq!(commit_raw(&mut w, &kp, cm, c), Err(BAD_ACCOUNT));
+}
+
+#[test]
+fn t16_copying_someone_elses_commitment_hash_gains_nothing() {
+    let (mut w, payer) = new_private(STRIKE, CLOSE, WIN, RW);
+    let victim = place(&mut w, 1, 1);
+    // the attacker sees the victim's hash on chain and commits the very same bytes
+    let stolen: [u8; 32] = data(&w, &victim.cm)[80..112].try_into().unwrap();
+    let mallory = Keypair::new();
+    w.svm.airdrop(&mallory.pubkey(), 10 * SOL).unwrap();
+    let mcm = pid();
+    w.svm.set_account(mcm, prog_acct(w.prog, 112)).unwrap();
+    commit_raw(&mut w, &mallory, mcm, stolen).unwrap(); // accepted: a hash is just bytes
+    let m = Bet { kp: mallory, cm: mcm, side: 1, salt: victim.salt };
+    w.svm.warp_to_slot(CLOSE + 1);
+    reveal(&mut w, &victim).unwrap();
+    // even after the victim published side+salt, the hash is bound to the victim's wallet
+    assert_eq!(reveal(&mut w, &m), Err(BAD_REVEAL));
+    settle_yes(&mut w, &payer);
+    w.svm.warp_to_slot(CLOSE + RW + 1);
+    // victim is the only revealed winner and takes the whole pool (own stake + forfeited copy-stake)
+    assert_eq!(claim_payout(&mut w, &victim), 2 * STAKE);
+    assert_eq!(claim_payout(&mut w, &m), 0, "copier forfeited");
+}
+
+fn rd(d: &[u8], o: usize) -> u64 {
+    u64::from_le_bytes(d[o..o + 8].try_into().unwrap())
 }
 
 fn new_world_public() -> (W, Keypair) {

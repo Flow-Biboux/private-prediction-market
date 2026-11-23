@@ -1,5 +1,5 @@
 # Privacy layer design (commit-reveal)
-Status 2026-11-23: step 1 IMPLEMENTED in `market/program/src/lib.rs` and tested (`market/tests-svm/tests/private.rs`, 11 tests). Step 2 (shielded notes) is NOT built.
+Status 2026-11-23: step 1 IMPLEMENTED in `market/program/src/lib.rs` and tested (`market/tests-svm/tests/private.rs`, 16 tests). Step 2 (shielded notes) is NOT built.
 
 ## Goal (DECISIONS 2026-11-23)
 Side and amount of a bet hidden until settlement. Permissionless Pyth settle stays unchanged.
@@ -46,3 +46,8 @@ Bet = shielded note deposit, so bettor wallet linkage is also hidden. Needs prov
 7. claim before reveal_deadline rejected
 8. wrong feed, stale price, low confidence still rejected (existing)
 9. oracle never settles: refund of all commits (also: nobody revealed the winning side => refund all; commit rejected on a public market)
+10. commit rejected at close slot, no stake moved (t12)
+11. cannot overwrite another bettor's commit account (t13)
+12. reveal side must be 1 or 2 even with a matching hash (t14)
+13. commit account must be program-owned (t15)
+14. copying someone's commitment hash gains nothing: reveal is bound to the committing wallet (t16)
