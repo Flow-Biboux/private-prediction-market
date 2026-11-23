@@ -1,0 +1,76 @@
+{
+ "program": "BBdMhhhLDFujmy7h3rR8Qn9e16AGibzevMAzVPf46e4A",
+ "steps": [
+  {
+   "name": "plan",
+   "feedAccount": "7AviUf9nL62mcxNbQGKm4nKDQnPjswo6c5MX4D57HmyE",
+   "feedOwner": "rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp",
+   "price": 69.445836,
+   "strikeUsd": 64,
+   "slot0": 524953105,
+   "close": 524953255,
+   "window": 2500
+  },
+  {
+   "name": "create_market",
+   "sig": "CMfLuiSKeZff1hbn4ZakwALWMRqSVY4igRLdYUUWnT7Pk6n1ADidzjVYLSZjiitA9bWzPkZuNY9ZTw7LqKZ5Hws"
+  },
+  {
+   "name": "market",
+   "address": "BihfWfU1asYEcbxH1Y6y8ouZFPB7AYZMBiWpc6CHx1ma"
+  },
+  {
+   "name": "fund_no_bettor",
+   "sig": "3JZhywL33gordNgEWKY11Mf1dtUdpewnDtCiig1PDNYLMRUUYbZYFfASjTzML9xYgSvmPrjZfmFx6bv5fyisv7AV"
+  },
+  {
+   "name": "bet_yes",
+   "sig": "47A2ySe3qFBs3VP7eTHSkGY24t1RUrDEwBTDa6i9NAEvarUoUc8WZA96PLx7QGTeaBA32s2zbNLY6MqA4u5JZiYt"
+  },
+  {
+   "name": "bet_no",
+   "sig": "3nXukUee87XSbH7aLjbRLzc8w9EpydUDFtntC1fEBVCBEF16K1BCzXpnSugnDNm6U8gw1Ny8xvmBksA7W2bR5owr"
+  },
+  {
+   "name": "closed",
+   "slot": 524953267
+  },
+  {
+   "name": "feed_after_close",
+   "owner": "rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp",
+   "px": 69.55831899,
+   "conf": 0.06402951,
+   "posted": 524953317,
+   "lvl": 1
+  },
+  {
+   "name": "settle",
+   "sig": "3xJ2qvpBsgPYNhMQEioUuz4LmeTZwVTDJXMGyKGYMmhUgjSe97HJCS3YFVPsY5cxLSrqLGmwiGm81ppVTjwdE8eh"
+  },
+  {
+   "name": "market_state",
+   "status": 2,
+   "outcome": 1,
+   "settledPrice": 69.55831899,
+   "settledSlot": 524953334
+  },
+  {
+   "name": "claim_yes",
+   "sig": "3MQ6mZCxHsRW2LDrd78m2D1iuuS4vLRTpogaqqn6fKTuki38pBJXwdT76maEbWoK9RvUty4sXvLmoV2Aq7ENesde"
+  },
+  {
+   "name": "claim_yes_balance",
+   "sig": "3MQ6mZCxHsRW2LDrd78m2D1iuuS4vLRTpogaqqn6fKTuki38pBJXwdT76maEbWoK9RvUty4sXvLmoV2Aq7ENesde",
+   "deltaLamports": 19995000
+  },
+  {
+   "name": "claim_no",
+   "sig": "hiKmq8W7TRaGSQF7dNKRHnCeVFzEQ4vA9aCDZsanraTHKviMJx2PaSG3oTuiWiD6Qub5ZkmyK2fRHcFogYvxDnS"
+  },
+  {
+   "name": "claim_no_balance",
+   "sig": "hiKmq8W7TRaGSQF7dNKRHnCeVFzEQ4vA9aCDZsanraTHKviMJx2PaSG3oTuiWiD6Qub5ZkmyK2fRHcFogYvxDnS",
+   "deltaLamports": 0
+  }
+ ]
+}

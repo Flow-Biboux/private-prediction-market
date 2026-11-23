@@ -1,0 +1,13 @@
+[package]
+name = "pyth_market"
+version = "0.1.0"
+edition = "2021"
+[lib]
+crate-type = ["cdylib", "lib"]
+[dependencies]
+pinocchio = "0.12"
+pinocchio-system = "0.7"
+[features]
+default = []
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

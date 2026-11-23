@@ -1,0 +1,17 @@
+# 3-minute pitch script (Biboux records; read as is, ~430 words)
+
+[0:00] Prediction markets have one weak point: who decides the outcome. Many use an admin or a small committee. If that key is wrong or bought, the market is wrong.
+
+[0:20] Pyth Settle removes that step. A market is a question: will the Pyth price of a feed be above a strike at a close slot. After close, anyone can call settle. The program reads the Pyth price account itself and decides.
+
+[0:45] What does the program check? That the account is owned by a Pyth receiver program. That the update is fully verified. That the feed id matches the market. That the confidence is under one percent of the price. And that the price was posted after the close and inside a settlement window. If any check fails, settle fails.
+
+[1:15] If nobody settles in the window, or nobody bet on the winning side, everyone gets their stake back. Winners split the pool pro rata. Losers get nothing.
+
+[1:35] It is written in Pinocchio, twenty-two kilobytes, no dependencies besides the system program. Fourteen LiteSVM tests cover the happy path and each rejection, and one test settles with a real Pyth SOL/USD account taken from devnet.
+
+[2:00] Demo. [Show e2e/RESULT.json or the terminal run.] Devnet program BBdMh... I create a market with strike 64 dollars for SOL/USD, two bets of 0.01 SOL, one YES, one NO. After the close, I settle with the live Pyth Core Compatible push feed. The market reads 69.56, outcome YES, and the YES bettor claims 0.02 SOL while the NO bettor gets zero.
+
+[2:30] Limits, honestly. This is a demo, not audited. Native SOL only. No frontend yet. And the price used is the latest update inside the window, so a production version should lock to the first update after close, or use a TWAP.
+
+[2:50] Same builder earlier shipped pescrow, a private escrow, and a write-up on how Solana programs measure time. Thanks.
