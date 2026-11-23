@@ -7,3 +7,11 @@ Prediction market on Solana devnet, settled permissionlessly from a Pyth price a
 - `web/`: static viewer of the recorded devnet run
 
 Built for the Solana Foundation Perps & Prediction Markets hackathon.
+
+## Build and test (verified 2026-11-23)
+
+```
+cargo build-sbf --manifest-path market/program/Cargo.toml   # -> market/target/deploy/pyth_market.so (34 KB)
+cd market/tests-svm && cargo test                           # 14 public + 11 private LiteSVM tests, all pass
+node e2e/commit_vector.mjs                                  # offline commitment test vector; web/commit.html computes the same hash
+```
