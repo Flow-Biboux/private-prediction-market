@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Private market: commitment helper</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font:15px system-ui;max-width:640px;margin:2rem auto;padding:0 1rem}input,select,button{font:inherit;padding:.4rem;margin:.2rem 0;width:100%;box-sizing:border-box}code{word-break:break-all}</style>
+<h1>Commitment helper (devnet demo)</h1>
+<p>Computes <code>sha256(side || salt || market || bettor)</code>, the 32 bytes the program's <code>commit</code> instruction stores. Everything runs in your browser; nothing is sent anywhere. <b>Save the salt</b>: without it you cannot reveal, and an unrevealed stake is forfeited.</p>
+<label>Market address (base58)<input id="m"></label>
+<label>Bettor address (base58)<input id="b"></label>
+<label>Side<select id="s"><option value="1">YES (1)</option><option value="2">NO (2)</option></select></label>
+<button id="go">Generate salt + commitment</button>
+<p>Salt (hex, keep secret until reveal): <code id="salt"></code></p>
+<p>Commitment (hex, goes on chain): <code id="c"></code></p>
+<script>
+const A="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function b58(s){let n=0n;for(const ch of s){const i=A.indexOf(ch);if(i<0)throw Error("bad base58");n=n*58n+BigInt(i)}
+ let h=n===0n?"":n.toString(16);if(h.length%2)h="0"+h;const out=[];for(let i=0;i<h.length;i+=2)out.push(parseInt(h.slice(i,i+2),16));
+ for(const ch of s){if(ch==="1")out.unshift(0);else break}
+ if(out.length!==32)throw Error("address must decode to 32 bytes");return Uint8Array.from(out)}
+const hex=u=>[...u].map(x=>x.toString(16).padStart(2,"0")).join("");
+async function commitment(side,salt,market,bettor){
+ const buf=new Uint8Array(1+32+32+32);buf[0]=side;buf.set(salt,1);buf.set(market,33);buf.set(bettor,65);
+ return new Uint8Array(await crypto.subtle.digest("SHA-256",buf))}
+document.getElementById("go").onclick=async()=>{
+ try{const salt=crypto.getRandomValues(new Uint8Array(32));
+  const c=await commitment(+s.value,salt,b58(m.value.trim()),b58(b.value.trim()));
+  document.getElementById("salt").textContent=hex(salt);document.getElementById("c").textContent=hex(c)}
+ catch(e){alert(e.message)}};
+</script>
