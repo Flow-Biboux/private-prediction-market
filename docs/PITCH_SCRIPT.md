@@ -8,10 +8,12 @@
 
 [1:15] If nobody settles in the window, or nobody bet on the winning side, everyone gets their stake back. Winners split the pool pro rata. Losers get nothing.
 
-[1:35] It is written in Pinocchio, twenty-two kilobytes, no dependencies besides the system program. Fourteen LiteSVM tests cover the happy path and each rejection, and one test settles with a real Pyth SOL/USD account taken from devnet.
+[1:25] And there is a private mode. A bet is only a hash of the side plus a random salt, with one fixed stake, so before close nobody can see which side you took or copy it. After close you reveal. Skip the reveal and you forfeit your stake. Settle never needs the reveals, so hidden bets cannot block it.
+
+[1:35] It is written in Pinocchio, thirty-four kilobytes, no dependencies besides the system program. Twenty-five LiteSVM tests cover the happy path and each rejection, eleven of them for the private mode, and one test settles with a real Pyth SOL/USD account taken from devnet.
 
 [2:00] Demo. [Show e2e/RESULT.json or the terminal run.] Devnet program BBdMh... I create a market with strike 64 dollars for SOL/USD, two bets of 0.01 SOL, one YES, one NO. After the close, I settle with the live Pyth Core Compatible push feed. The market reads 69.56, outcome YES, and the YES bettor claims 0.02 SOL while the NO bettor gets zero.
 
-[2:30] Limits, honestly. This is a demo, not audited. Native SOL only. No frontend yet. And the price used is the latest update inside the window, so a production version should lock to the first update after close, or use a TWAP.
+[2:30] Limits, honestly. This is a demo, not audited. Native SOL only. No frontend yet. Privacy ends at reveal, wallets are still public, and the private mode is tested in LiteSVM but not yet deployed on devnet. And the price used is the latest update inside the window, so a production version should lock to the first update after close, or use a TWAP.
 
 [2:50] Same builder earlier shipped pescrow, a private escrow, and a write-up on how Solana programs measure time. Thanks.

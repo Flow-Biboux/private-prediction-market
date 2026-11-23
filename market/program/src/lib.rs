@@ -6,6 +6,10 @@
 //!   [close_slot, close_slot + settle_window]. No signer decides the outcome.
 //! - If nobody settles by close_slot + settle_window, or the winning side is empty,
 //!   everyone gets a refund of their stake.
+//!
+//! PRIVATE mode (see docs/PRIVACY_DESIGN.md): create_private_market + commit + reveal.
+//! A bettor pays one fixed stake with only sha256(side || salt || market || bettor) on chain.
+//! The side is revealed in [close_slot, close_slot + reveal_window]; settle() never reads reveals.
 #![no_std]
 
 use pinocchio::{
@@ -27,12 +31,16 @@ pub const PYTH_RECEIVER_COMPAT: Address =
 
 pub const MARKET_LEN: usize = 128;
 pub const POSITION_LEN: usize = 80;
+pub const COMMIT_LEN: usize = 112;
 pub const MAX_CONF_BPS: u64 = 100; // confidence must be <= 1% of price
 
 // Market layout
 // 0 status(1) 1 outcome(1) 2..8 pad | 8 close_slot u64 | 16 settle_window u64
 // 24 strike i64 | 32 expo i32 +4 pad | 40 yes_total u64 | 48 no_total u64 | 56 feed_id[32]
-// 88 settled_price i64 | 96 settled_slot u64 | 104 creator[..] not stored (no authority)
+// 88 settled_price i64 | 96 settled_slot u64 | 104 stake u64 | 112 reveal_window u64 | 120 commit_count u64
+// (private markets only; m[2] = 1 marks a private market. Public markets leave 104..128 zero.)
+// Commit account (len 112): 0 side (0 until revealed) | 1 claimed | 2 revealed | 8 stake u64
+// 16 market[32] | 48 bettor[32] | 80 commitment[32]
 const ST_UNINIT: u8 = 0;
 const ST_OPEN: u8 = 1;
 const ST_SETTLED: u8 = 2;
@@ -61,6 +69,11 @@ pub enum E {
     ZeroAmount,
     BadExponent,
     AlreadySettled,
+    WrongMode,
+    BadReveal,
+    RevealClosed,
+    AlreadyRevealed,
+    RevealOpen,
 }
 impl From<E> for ProgramError {
     fn from(e: E) -> Self {
@@ -89,6 +102,9 @@ pub fn process_instruction(
         1 => bet(program_id, accounts, rest),
         2 => settle(program_id, accounts),
         3 => claim(program_id, accounts),
+        4 => create_private_market(program_id, accounts, rest),
+        5 => commit(program_id, accounts, rest),
+        6 => reveal(program_id, accounts, rest),
         _ => Err(E::BadData.into()),
     }
 }
@@ -156,6 +172,9 @@ fn bet(pid: &Address, accounts: &mut [AccountView], d: &[u8]) -> ProgramResult {
         let mut m = market.try_borrow_mut()?;
         if m[0] != ST_OPEN {
             return Err(E::NotOpen.into());
+        }
+        if m[2] != 0 {
+            return Err(E::WrongMode.into()); // private markets only take commits
         }
         if clock.slot >= rd_u64(&m, 8) {
             return Err(E::BettingClosed.into());
@@ -237,10 +256,15 @@ fn settle(pid: &Address, accounts: &mut [AccountView]) -> ProgramResult {
     let no = rd_u64(&m, 48);
     let outcome = if px >= strike { OUT_YES } else { OUT_NO };
     // Empty winning side: nobody to pay, refund everyone.
-    let outcome = match outcome {
-        OUT_YES if yes == 0 => OUT_REFUND,
-        OUT_NO if no == 0 => OUT_REFUND,
-        o => o,
+    // Private markets: reveals may still be pending, so totals are not final. Decided at claim.
+    let outcome = if m[2] != 0 {
+        outcome
+    } else {
+        match outcome {
+            OUT_YES if yes == 0 => OUT_REFUND,
+            OUT_NO if no == 0 => OUT_REFUND,
+            o => o,
+        }
     };
     m[0] = ST_SETTLED;
     m[1] = outcome;
@@ -257,6 +281,9 @@ fn claim(pid: &Address, accounts: &mut [AccountView]) -> ProgramResult {
     };
     if !market.owned_by(pid) || !market.is_writable() || market.data_len() != MARKET_LEN {
         return Err(E::BadAccount.into());
+    }
+    if market.try_borrow()?[2] != 0 {
+        return claim_private(pid, market, position, owner);
     }
     if !position.owned_by(pid) || !position.is_writable() || position.data_len() != POSITION_LEN {
         return Err(E::BadAccount.into());
@@ -316,6 +343,216 @@ fn claim(pid: &Address, accounts: &mut [AccountView]) -> ProgramResult {
         let ml = mk.lamports();
         mk.set_lamports(ml.checked_sub(payout).ok_or(E::BadData)?);
         ow.set_lamports(ow.lamports().checked_add(payout).ok_or(E::BadData)?);
+    }
+    Ok(())
+}
+
+fn sha256(parts: &[&[u8]], out: &mut [u8; 32]) {
+    #[cfg(target_os = "solana")]
+    {
+        // sol_sha256 takes an array of (ptr, len) slices
+        let mut vals = [(0u64, 0u64); 4];
+        for (i, p) in parts.iter().enumerate() {
+            vals[i] = (p.as_ptr() as u64, p.len() as u64);
+        }
+        unsafe {
+            pinocchio::syscalls::sol_sha256(vals.as_ptr() as *const u8, parts.len() as u64, out.as_mut_ptr());
+        }
+    }
+    #[cfg(not(target_os = "solana"))]
+    {
+        let _ = (parts, out);
+        unimplemented!("sha256 only on SBF");
+    }
+}
+
+/// accounts: [market (w, program-owned, zeroed, len 128)]
+/// data: feed_id[32] strike i64 expo i32 close_slot u64 settle_window u64 stake u64 reveal_window u64
+fn create_private_market(pid: &Address, accounts: &mut [AccountView], d: &[u8]) -> ProgramResult {
+    if d.len() != 32 + 8 + 4 + 8 + 8 + 8 + 8 {
+        return Err(E::BadData.into());
+    }
+    let stake = rd_u64(d, 60);
+    let reveal_window = rd_u64(d, 68);
+    if stake == 0 || reveal_window == 0 {
+        return Err(E::BadData.into());
+    }
+    create_market(pid, accounts, &d[..60])?;
+    let mut m = accounts[0].try_borrow_mut()?;
+    m[2] = 1;
+    m[104..112].copy_from_slice(&stake.to_le_bytes());
+    m[112..120].copy_from_slice(&reveal_window.to_le_bytes());
+    Ok(())
+}
+
+/// accounts: [market (w), commit (w, program-owned, zeroed, len 112), bettor (signer, w), system]
+/// data: commitment[32] = sha256(side u8 || salt[32] || market || bettor). Pays the fixed stake.
+fn commit(pid: &Address, accounts: &mut [AccountView], d: &[u8]) -> ProgramResult {
+    let [market, cm, bettor, _system] = accounts else {
+        return Err(E::BadAccount.into());
+    };
+    if d.len() != 32 {
+        return Err(E::BadData.into());
+    }
+    if !market.owned_by(pid) || !market.is_writable() || market.data_len() != MARKET_LEN {
+        return Err(E::BadAccount.into());
+    }
+    if !cm.owned_by(pid) || !cm.is_writable() || cm.data_len() != COMMIT_LEN {
+        return Err(E::BadAccount.into());
+    }
+    if !bettor.is_signer() || !bettor.is_writable() {
+        return Err(E::BadAccount.into());
+    }
+    let clock = Clock::get()?;
+    let market_addr = *market.address();
+    let stake;
+    {
+        let mut m = market.try_borrow_mut()?;
+        if m[2] == 0 {
+            return Err(E::WrongMode.into());
+        }
+        if m[0] != ST_OPEN {
+            return Err(E::NotOpen.into());
+        }
+        if clock.slot >= rd_u64(&m, 8) {
+            return Err(E::BettingClosed.into());
+        }
+        stake = rd_u64(&m, 104);
+        let n = rd_u64(&m, 120).checked_add(1).ok_or(E::BadData)?;
+        m[120..128].copy_from_slice(&n.to_le_bytes());
+        let mut c = cm.try_borrow_mut()?;
+        if c.iter().any(|b| *b != 0) {
+            return Err(E::AlreadyInit.into());
+        }
+        // side stays 0 on chain until reveal
+        c[8..16].copy_from_slice(&stake.to_le_bytes());
+        c[16..48].copy_from_slice(market_addr.as_ref());
+        c[48..80].copy_from_slice(bettor.address().as_ref());
+        c[80..112].copy_from_slice(d);
+    }
+    Transfer { from: bettor, to: market, lamports: stake }.invoke()
+}
+
+/// accounts: [market (w), commit (w), bettor (signer)]
+/// data: side u8 (1 yes, 2 no) salt[32]. Allowed in [close_slot, close_slot + reveal_window].
+fn reveal(pid: &Address, accounts: &mut [AccountView], d: &[u8]) -> ProgramResult {
+    let [market, cm, bettor] = accounts else {
+        return Err(E::BadAccount.into());
+    };
+    if d.len() != 33 {
+        return Err(E::BadData.into());
+    }
+    let side = d[0];
+    if side != 1 && side != 2 {
+        return Err(E::BadData.into());
+    }
+    if !market.owned_by(pid) || !market.is_writable() || market.data_len() != MARKET_LEN {
+        return Err(E::BadAccount.into());
+    }
+    if !cm.owned_by(pid) || !cm.is_writable() || cm.data_len() != COMMIT_LEN {
+        return Err(E::BadAccount.into());
+    }
+    if !bettor.is_signer() {
+        return Err(E::BadAccount.into());
+    }
+    let clock = Clock::get()?;
+    let market_addr = *market.address();
+    let mut m = market.try_borrow_mut()?;
+    if m[2] == 0 {
+        return Err(E::WrongMode.into());
+    }
+    let close = rd_u64(&m, 8);
+    if clock.slot < close {
+        return Err(E::TooEarly.into());
+    }
+    if clock.slot > close.saturating_add(rd_u64(&m, 112)) {
+        return Err(E::RevealClosed.into());
+    }
+    let mut c = cm.try_borrow_mut()?;
+    if c[16..48] != *market_addr.as_ref() {
+        return Err(E::WrongMarket.into());
+    }
+    if c[48..80] != *bettor.address().as_ref() {
+        return Err(E::NotOwner.into());
+    }
+    if c[2] != 0 {
+        return Err(E::AlreadyRevealed.into());
+    }
+    let mut h = [0u8; 32];
+    sha256(&[&[side], &d[1..33], market_addr.as_ref(), bettor.address().as_ref()], &mut h);
+    if h != c[80..112] {
+        return Err(E::BadReveal.into());
+    }
+    c[0] = side;
+    c[2] = 1;
+    let off = if side == 1 { 40 } else { 48 };
+    let t = rd_u64(&m, off).checked_add(rd_u64(&c, 8)).ok_or(E::BadData)?;
+    m[off..off + 8].copy_from_slice(&t.to_le_bytes());
+    Ok(())
+}
+
+/// accounts: [market (w), commit (w), owner (signer, w)]
+/// Allowed once reveals are final (slot > close + reveal_window). Revealed winners split the whole
+/// pool (including unrevealed stakes) pro rata. Unrevealed stakes are forfeited, unless the oracle
+/// never settled or nobody revealed the winning side: then every commit is refunded.
+fn claim_private(pid: &Address, market: &mut AccountView, cm: &mut AccountView, owner: &mut AccountView) -> ProgramResult {
+    if !cm.owned_by(pid) || !cm.is_writable() || cm.data_len() != COMMIT_LEN {
+        return Err(E::BadAccount.into());
+    }
+    if !owner.is_signer() || !owner.is_writable() {
+        return Err(E::BadAccount.into());
+    }
+    let clock = Clock::get()?;
+    let market_addr = *market.address();
+    let payout;
+    {
+        let m = market.try_borrow()?;
+        let mut c = cm.try_borrow_mut()?;
+        if c[16..48] != *market_addr.as_ref() {
+            return Err(E::WrongMarket.into());
+        }
+        if c[48..80] != *owner.address().as_ref() {
+            return Err(E::NotOwner.into());
+        }
+        if c[1] != 0 {
+            return Err(E::AlreadyClaimed.into());
+        }
+        let close = rd_u64(&m, 8);
+        let window = rd_u64(&m, 16);
+        if clock.slot <= close.saturating_add(rd_u64(&m, 112)) {
+            return Err(E::RevealOpen.into());
+        }
+        let stake = rd_u64(&c, 8);
+        let yes = rd_u64(&m, 40);
+        let no = rd_u64(&m, 48);
+        let pool = (rd_u64(&m, 120) as u128) * (stake as u128);
+        let outcome = if m[0] == ST_SETTLED {
+            m[1]
+        } else if m[0] == ST_OPEN && clock.slot > close.saturating_add(window) {
+            OUT_REFUND
+        } else {
+            return Err(E::NotSettled.into());
+        };
+        let win_total = if outcome == OUT_YES { yes } else { no };
+        payout = match outcome {
+            OUT_REFUND => stake,
+            OUT_YES | OUT_NO => {
+                if win_total == 0 {
+                    stake // nobody revealed the winning side: refund everyone
+                } else if c[2] == 0 || (outcome == OUT_YES) != (c[0] == 1) {
+                    0
+                } else {
+                    ((stake as u128) * pool / (win_total as u128)) as u64
+                }
+            }
+            _ => return Err(E::NotSettled.into()),
+        };
+        c[1] = 1;
+    }
+    if payout > 0 {
+        let ml = market.lamports();
+        market.set_lamports(ml.checked_sub(payout).ok_or(E::BadData)?);
+        owner.set_lamports(owner.lamports().checked_add(payout).ok_or(E::BadData)?);
     }
     Ok(())
 }
