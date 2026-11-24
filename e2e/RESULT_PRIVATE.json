@@ -1,0 +1,105 @@
+{
+ "program": "4Zqoqp2FqcxJ4GT7TTpv7RoMspzZvrAdD4YjVpPm3Hyc",
+ "steps": [
+  {
+   "name": "plan",
+   "revealWindow": 400,
+   "stake": 10000000,
+   "feedAccount": "7AviUf9nL62mcxNbQGKm4nKDQnPjswo6c5MX4D57HmyE",
+   "feedOwner": "rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp",
+   "price": 70.2940144,
+   "strikeUsd": 65,
+   "slot0": 525770619,
+   "close": 525770769,
+   "window": 2500
+  },
+  {
+   "name": "create_private_market",
+   "sig": "JwjRvUVaKnrpHyDugVs1uq35WtdzuhZ1fRNJBFK3uZ4Vj3kWRnVAyYf5KkPiSgvNxS2b9dGYLfXmip2hQd9RkoD"
+  },
+  {
+   "name": "market",
+   "address": "9AJJYewEV96mznGh4RYoRx13GhFFuEnxaGmbNXQWxM1t"
+  },
+  {
+   "name": "fund_no_bettor",
+   "sig": "5hM9MAzWkcKp1QzqjFtRYPdmhEaFTpbKSsJKFzSiraN1FuEcMk7Mv8yM1oDR5DMbyVQ5k1aKQMuJyyMGtSRYuuTB"
+  },
+  {
+   "name": "commit_yes",
+   "sig": "4t1WmNY1qFUV86C5veqBsHhkdVF91pwAZtghA8GcQXmEYXK8KA1inCEzVd6hHRnYLcMW3Zob1CZmSSTP5ncptxB5"
+  },
+  {
+   "name": "commit_yes_onchain_view",
+   "sideByte": 0,
+   "revealed": 0,
+   "commitmentHex": "9bd9c862a6673e0a214117590c2a237f63cf58def9ade4e80e14b54572e7622c"
+  },
+  {
+   "name": "commit_no",
+   "sig": "21APAbtTgjRFLichDK6pSFKxuJCquxC2p7ohLU37s53PFTcJwY1Zxu5FVeHQsvu4ZoRKPXNdogyY2nGBBj3CDCvj"
+  },
+  {
+   "name": "commit_no_onchain_view",
+   "sideByte": 0,
+   "revealed": 0,
+   "commitmentHex": "dbd3c5aa18fd2be9c69b376f4610a2aebc26ce11202e2d59fbcb1c2b975f1ddc"
+  },
+  {
+   "name": "market_view_before_reveal",
+   "yesTotal": 0,
+   "noTotal": 0,
+   "commits": 2
+  },
+  {
+   "name": "closed",
+   "slot": 525770776
+  },
+  {
+   "name": "reveal_yes",
+   "sig": "CiFoDp47M26kuZrNWaVz6XRtcszaffGUD9FvSN6XjFpxRProZR97PyxhxYV7K6rMhktKSm8agohuc71jQBVYRgw"
+  },
+  {
+   "name": "reveal_no",
+   "sig": "2Eu42gdJeYxqXmAETLD7ZdVh4xKkd8TiaDxMpD8BkGq7iHREqhjdP99DtPqvW4DVRpHs9PkU3RvNBoXtVgTpfuuA"
+  },
+  {
+   "name": "feed_after_close",
+   "owner": "rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp",
+   "px": 70.161368,
+   "conf": 0.054632,
+   "posted": 525770840,
+   "lvl": 1
+  },
+  {
+   "name": "settle",
+   "sig": "3iR5ct3Td5aVbkKXS1L1TDrDniqjSEYevEjGucXA1aSnA8BoAs7uxqqcXgaSqeXZt54NqoQbE23V6Q4LxMq2B9u8"
+  },
+  {
+   "name": "market_state",
+   "status": 2,
+   "outcome": 1,
+   "settledPrice": 70.161368,
+   "yesTotal": 10000000,
+   "noTotal": 10000000
+  },
+  {
+   "name": "claim_yes",
+   "sig": "4DTFzX1AkSr2bD8NAC5DCqwM7P4gXoYwfgmXsLiYsng65i31u8DTMQFKDAuTjXSPYQiLkAxqsPKbKmqGpHTfZRRX"
+  },
+  {
+   "name": "claim_yes_balance",
+   "sig": "4DTFzX1AkSr2bD8NAC5DCqwM7P4gXoYwfgmXsLiYsng65i31u8DTMQFKDAuTjXSPYQiLkAxqsPKbKmqGpHTfZRRX",
+   "deltaLamports": 19995000
+  },
+  {
+   "name": "claim_no",
+   "sig": "38VjUkYr8dtVTNr7CeDYNyvzKFtpRfRUP8X3nur2KS9MpHC2hBEX2Kis59fH5gBRfq49XJnV7yojjeFoiYwKBRuh"
+  },
+  {
+   "name": "claim_no_balance",
+   "sig": "38VjUkYr8dtVTNr7CeDYNyvzKFtpRfRUP8X3nur2KS9MpHC2hBEX2Kis59fH5gBRfq49XJnV7yojjeFoiYwKBRuh",
+   "deltaLamports": 0
+  }
+ ]
+}

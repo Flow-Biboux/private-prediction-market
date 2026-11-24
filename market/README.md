@@ -10,7 +10,7 @@ Outcome is decided by the program reading a Pyth price account. No admin key, no
 - Settlement checks: price account owned by a Pyth receiver (Core `rec5EK...` or Core Compatible `rec2HH...`), verification level Full,
   feed id equals the market's, exponent equal, confidence <= 1% of price, price posted inside `[close_slot, close_slot + settle_window]`.
 - Refunds: if nobody settles by `close_slot + settle_window`, or the winning side has zero stake, everyone gets their stake back.
-- Private mode (instructions 4-6, see `../docs/PRIVACY_DESIGN.md`): `create_private_market`, `commit`, `reveal`; `tests-svm/tests/private.rs` has 11 more LiteSVM tests (hidden side, early/wrong reveal, double reveal/claim, forfeited stakes, claim before reveal deadline, settle checks, refunds). Not deployed to devnet yet.
+- Private mode (instructions 4-6, see `../docs/PRIVACY_DESIGN.md`): `create_private_market`, `commit`, `reveal`; `tests-svm/tests/private.rs` has 11 more LiteSVM tests (hidden side, early/wrong reveal, double reveal/claim, forfeited stakes, claim before reveal deadline, settle checks, refunds). Deployed on devnet: `4Zqoqp2FqcxJ4GT7TTpv7RoMspzZvrAdD4YjVpPm3Hyc`; run recorded in `e2e/RESULT_PRIVATE.json`.
 - Tests: `tests-svm/tests/market.rs` (14 LiteSVM tests): pro rata payout and pool conservation, NO wins, wrong feed, price posted before close / after window,
   low confidence, fake oracle owner, partial verification, wrong exponent, settle too early / twice, bet after close / after settle,
   double claim, claim by non-owner, claim before settle, refund on missing settlement, refund on empty winning side, non-program-owned
