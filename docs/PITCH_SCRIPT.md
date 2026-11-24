@@ -10,10 +10,12 @@
 
 [1:25] And there is a private mode. A bet is only a hash of the side plus a random salt, with one fixed stake, so before close nobody can see which side you took or copy it. After close you reveal. Skip the reveal and you forfeit your stake. Settle never needs the reveals, so hidden bets cannot block it.
 
-[1:35] It is written in Pinocchio, thirty-four kilobytes, no dependencies besides the system program. Twenty-five LiteSVM tests cover the happy path and each rejection, eleven of them for the private mode, and one test settles with a real Pyth SOL/USD account taken from devnet.
+[1:35] It is written in Pinocchio, thirty-four kilobytes, no dependencies besides the system program. Thirty LiteSVM tests cover the happy path and each rejection, sixteen of them for the private mode, and one test settles with a real Pyth SOL/USD account taken from devnet.
 
 [2:00] Demo. [Show e2e/RESULT.json or the terminal run.] Devnet program BBdMh... I create a market with strike 64 dollars for SOL/USD, two bets of 0.01 SOL, one YES, one NO. After the close, I settle with the live Pyth Core Compatible push feed. The market reads 69.56, outcome YES, and the YES bettor claims 0.02 SOL while the NO bettor gets zero.
 
-[2:30] Limits, honestly. This is a demo, not audited. Native SOL only. No frontend yet. Privacy ends at reveal, wallets are still public, and the private mode is tested in LiteSVM but not yet deployed on devnet. And the price used is the latest update inside the window, so a production version should lock to the first update after close, or use a TWAP.
+[2:20] Private demo, devnet program 4Zqoq... Two commits are on chain: the side byte reads zero until reveal. After close both reveal, settle reads the live Pyth SOL/USD at 70.16, YES wins, the YES bettor claims 0.02 SOL, the NO bettor zero. Signatures are in e2e/RESULT_PRIVATE.json.
+
+[2:30] Limits, honestly. This is a demo, not audited. Native SOL only. No frontend yet. Privacy ends at reveal, wallets are still public, and the private mode is a commit-reveal scheme, not a shielded-note one. And the price used is the latest update inside the window, so a production version should lock to the first update after close, or use a TWAP.
 
 [2:50] Same builder earlier shipped pescrow, a private escrow, and a write-up on how Solana programs measure time. Thanks.
