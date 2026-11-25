@@ -11,6 +11,8 @@
 <button id="go">Generate salt + commitment</button>
 <p>Salt (hex, keep secret until reveal): <code id="salt"></code></p>
 <p>Commitment (hex, goes on chain): <code id="c"></code></p>
+<p>Commit instruction data (tag 5 + commitment): <code id="ci"></code></p>
+<p>Reveal instruction data (tag 6 + side + salt, send after close): <code id="ri"></code></p>
 <script>
 const A="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 function b58(s){let n=0n;for(const ch of s){const i=A.indexOf(ch);if(i<0)throw Error("bad base58");n=n*58n+BigInt(i)}
@@ -24,6 +26,8 @@ async function commitment(side,salt,market,bettor){
 document.getElementById("go").onclick=async()=>{
  try{const salt=crypto.getRandomValues(new Uint8Array(32));
   const c=await commitment(+s.value,salt,b58(m.value.trim()),b58(b.value.trim()));
-  document.getElementById("salt").textContent=hex(salt);document.getElementById("c").textContent=hex(c)}
+  document.getElementById("salt").textContent=hex(salt);document.getElementById("c").textContent=hex(c);
+  document.getElementById("ci").textContent="05"+hex(c);
+  document.getElementById("ri").textContent="06"+(+s.value).toString(16).padStart(2,"0")+hex(salt)}
  catch(e){alert(e.message)}};
 </script>
