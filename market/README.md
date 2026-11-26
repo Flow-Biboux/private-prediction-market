@@ -10,7 +10,7 @@ Outcome is decided by the program reading a Pyth price account. No admin key, no
 - Settlement checks: price account owned by a Pyth receiver (Core `rec5EK...` or Core Compatible `rec2HH...`), verification level Full,
   feed id equals the market's, exponent equal, confidence <= 1% of price, price posted inside `[close_slot, close_slot + settle_window]`.
 - Refunds: if nobody settles by `close_slot + settle_window`, or the winning side has zero stake, everyone gets their stake back.
-- Private mode (instructions 4-6, see `../docs/PRIVACY_DESIGN.md`): `create_private_market`, `commit`, `reveal`; `tests-svm/tests/private.rs` has 11 more LiteSVM tests (hidden side, early/wrong reveal, double reveal/claim, forfeited stakes, claim before reveal deadline, settle checks, refunds). Deployed on devnet: `4Zqoqp2FqcxJ4GT7TTpv7RoMspzZvrAdD4YjVpPm3Hyc`; run recorded in `e2e/RESULT_PRIVATE.json`.
+- Private mode (instructions 4-6, see `../docs/PRIVACY_DESIGN.md`): `create_private_market`, `commit`, `reveal`; `tests-svm/tests/private.rs` has 16 more LiteSVM tests (hidden side, early/wrong reveal, double reveal/claim, forfeited stakes, claim before reveal deadline, settle checks, refunds). Deployed on devnet: `4Zqoqp2FqcxJ4GT7TTpv7RoMspzZvrAdD4YjVpPm3Hyc`; run recorded in `e2e/RESULT_PRIVATE.json`.
 - Tests: `tests-svm/tests/market.rs` (14 LiteSVM tests): pro rata payout and pool conservation, NO wins, wrong feed, price posted before close / after window,
   low confidence, fake oracle owner, partial verification, wrong exponent, settle too early / twice, bet after close / after settle,
   double claim, claim by non-owner, claim before settle, refund on missing settlement, refund on empty winning side, non-program-owned
@@ -20,7 +20,7 @@ Outcome is decided by the program reading a Pyth price account. No admin key, no
 ## Run
 ```
 cargo build-sbf --manifest-path program/Cargo.toml
-cd tests-svm && cargo test   # 25 tests
+cd tests-svm && cargo test   # 30 tests (14 public + 16 private)
 cd ../e2e && npm i && HELIUS_API_KEY=... DEVNET_TEST_SECRET=... node e2e.mjs   # devnet only
 ```
 
@@ -33,5 +33,5 @@ cd ../e2e && npm i && HELIUS_API_KEY=... DEVNET_TEST_SECRET=... node e2e.mjs   #
   A production version should bind to the first update after close or use a TWAP.
 - The devnet sponsored feed used by the e2e updates every few minutes; the Core feed account on devnet was stale (45 min) on 2026-11-22, the Core Compatible one was live.
 - Hermes (the Pyth HTTP price API) requires an API key since 2026-08-26; this project does not need it because settlement reads the push feed account.
-- No frontend yet.
+- Frontend: only a static viewer of the recorded runs and an offline commitment helper (web/); no wallet-connected bet UI.
 - Dust (rounding) stays in the market account.
