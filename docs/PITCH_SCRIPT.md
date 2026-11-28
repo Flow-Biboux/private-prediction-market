@@ -16,6 +16,6 @@
 
 [2:20] Private demo, devnet program 4Zqoq... Two commits are on chain: the side byte reads zero until reveal. After close both reveal, settle reads the live Pyth SOL/USD at 70.16, YES wins, the YES bettor claims 0.02 SOL, the NO bettor zero. Signatures are in e2e/RESULT_PRIVATE.json.
 
-[2:30] Limits, honestly. This is a demo, not audited. Native SOL only. No frontend yet. Privacy ends at reveal, wallets are still public, and the private mode is a commit-reveal scheme, not a shielded-note one. And the price used is the latest update inside the window, so a production version should lock to the first update after close, or use a TWAP.
+[2:30] Limits, honestly. This is a demo, not audited. Native SOL only. No wallet-connected app yet, only a browser commitment helper and a run viewer. Privacy ends at reveal, wallets are still public, and the private mode is a commit-reveal scheme, not a shielded-note one. And the price used is the latest update inside the window, so a production version should lock to the first update after close, or use a TWAP.
 
 [2:50] Same builder earlier shipped pescrow, a private escrow, and a write-up on how Solana programs measure time. Thanks.
