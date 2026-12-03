@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Private market: status and claim</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font:15px system-ui;max-width:640px;margin:2rem auto;padding:0 1rem}input,button{font:inherit;padding:.4rem;margin:.2rem 0;width:100%;box-sizing:border-box}code{word-break:break-all}</style>
+<h1>Status and claim (devnet demo)</h1>
+<p>Reads the market and your commit account from an RPC you choose (browser only, nothing stored), tells you which phase you are in, what you can claim, and gives the claim instruction data. Revealed totals are public after the reveal window; before that only commitments exist.</p>
+<label>RPC URL (devnet)<input id="rpc" value="https://api.devnet.solana.com"></label>
+<label>Market address<input id="m"></label>
+<label>Commit account address<input id="c"></label>
+<button id="go">Read chain</button>
+<pre id="out"></pre>
+<script src="decode.js"></script>
+<script>
+async function rpc(method,params){const r=await fetch(rpc_.value.trim(),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});const j=await r.json();if(j.error)throw Error(j.error.message);return j.result}
+const rpc_=document.getElementById("rpc");
+const u8=b=>Uint8Array.from(atob(b),x=>x.charCodeAt(0));
+document.getElementById("go").onclick=async()=>{try{
+ const [slot,accs]=await Promise.all([rpc("getSlot",[]),rpc("getMultipleAccounts",[[m.value.trim(),c.value.trim()],{encoding:"base64"}])]);
+ if(!accs.value[0]||!accs.value[1])throw Error("account not found");
+ const M=decodeMarket(u8(accs.value[0].data[0])),C=decodeCommit(u8(accs.value[1].data[0]));
+ const P=phase(M,C,slot);
+ out.textContent=`slot ${slot}\nclose ${M.close}, reveal ends ${M.close+M.revealWindow}\nmarket status ${M.status} outcome ${M.outcome}\nrevealed YES ${M.yes} / NO ${M.no} lamports\nyour side ${C.side||"hidden"} stake ${C.stake}\nphase: ${P.phase}\nclaimable: ${P.payout===null?"not yet":P.payout+" lamports"}\nclaim instruction data: 03\nclaim accounts: market (w), commit (w), you (signer, w)`;
+}catch(e){out.textContent="error: "+e.message}};
+</script>
