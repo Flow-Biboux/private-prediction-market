@@ -57,7 +57,10 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
   async function readFeed() {
     const a = await conn.getAccountInfo(FEED_ACCT);
     if (!a) throw Error("Pyth feed account not found: are you on devnet?");
-    const v = view(a.data);
+    return parseFeed(a.data);
+  }
+  function parseFeed(data) {
+    const v = view(data);
     return { price: Number(v.getBigInt64(73, true)) / 1e8, posted: Number(v.getBigUint64(125, true)) };
   }
   async function readMarket(address) {
@@ -133,5 +136,5 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
     const found = await conn.getProgramAccounts(PROGRAM, { commitment: "confirmed", filters: [{ dataSize: 80 }, { memcmp: { offset: 16, bytes: market } }, { memcmp: { offset: 48, bytes: owner.toBase58() } }] });
     return found.map(({ pubkey, account }) => ({ address: pubkey.toBase58(), side: account.data[0], claimed: account.data[1] === 1 }));
   }
-  return { settleWithPrice, createPrivateMarket, commit, reveal, findCommits, findPositions, readFeed, readMarket, createMarket, bet, settle, claim, FEED_ACCT };
+  return { settleWithPrice, createPrivateMarket, commit, reveal, findCommits, findPositions, readFeed, parseFeed, readMarket, createMarket, bet, settle, claim, FEED_ACCT };
 }

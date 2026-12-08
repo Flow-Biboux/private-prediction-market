@@ -60,14 +60,27 @@ function render() {
   $("state").textContent = s;
 }
 // The public devnet RPC rate limits: read the price and scan for your bets once a minute, or right after you act.
-let slowAt = 0;
+let slowAt = 0, heardAt = -Infinity, drawnAt = 0, watched = null, watchId = null;
+const showFeed = () => { $("price").textContent = `Pyth SOL/USD on devnet: $${feed.price.toFixed(2)}`; if (!$("strike").value) $("strike").value = Math.floor(feed.price); };
+// Updates arrive over websocket. HTTP polling is only the fallback when it goes quiet.
+function watch() {
+  if (watched === game.market) return;
+  if (watchId !== null) conn.removeAccountChangeListener(watchId);
+  watched = game.market;
+  watchId = watched ? conn.onAccountChange(new web3.PublicKey(watched), () => { if (!busy) refresh(); }) : null;
+}
+conn.onSlotChange(({ slot: s }) => {
+  heardAt = Date.now(); slot = s;
+  if (heardAt - drawnAt >= 1000) { drawnAt = heardAt; render(); }
+});
+conn.onAccountChange(new web3.PublicKey(c.FEED_ACCT), a => { feed = c.parseFeed(a.data); showFeed(); render(); });
 async function refresh(all = true) {
+  watch();
   try {
     const slow = all || !feed || Date.now() - slowAt >= 60000;
     if (slow) feed = await c.readFeed();
     slot = await conn.getSlot("confirmed");
-    $("price").textContent = `Pyth SOL/USD on devnet: $${feed.price.toFixed(2)}`;
-    if (!$("strike").value) $("strike").value = Math.floor(feed.price);
+    showFeed();
     m = game.market ? await c.readMarket(game.market) : null;
     if (m && wallet) { if (slow) { game.positions = await (m.isPrivate ? c.findCommits : c.findPositions)(game.market, wallet.publicKey); store.set("game", game); } }
     else game.positions = [];
@@ -139,6 +152,6 @@ $("backup").onclick = () => { const a = document.createElement("a"); a.href = UR
 $("restore").onchange = async e => { try { store.set("secrets", { ...secrets(), ...JSON.parse(await e.target.files[0].text()) }); say("Secrets restored."); render(); } catch (err) { say("Restore failed: " + err.message); } };
 const invite = new URLSearchParams(location.search).get("market");
 if (invite) { game = { market: invite, positions: [] }; store.set("game", game); history.replaceState(null, "", location.pathname); }
-$("reset").onclick = () => { game = { market: null, positions: [] }; store.set("game", game); m = null; $("share").dataset.link = "x"; render(); };
-refresh(); setInterval(() => { if (!busy && !document.hidden) refresh(false); }, 15000);
+$("reset").onclick = () => { game = { market: null, positions: [] }; store.set("game", game); m = null; $("share").dataset.link = "x"; watch(); render(); };
+refresh(); setInterval(() => { if (!busy && !document.hidden && Date.now() - heardAt > 10000) refresh(false); }, 15000);
 </script>
