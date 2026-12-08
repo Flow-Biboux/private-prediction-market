@@ -20,7 +20,10 @@ assert.deepEqual([ok.code, ok.body, asked.u, JSON.parse(asked.o.body).method], [
 assert.equal((await call(URL_, req("requestAirdrop"))).code, 403);
 assert.equal((await call(URL_, [req("getSlot"), req("getBlock")])).code, 403);
 assert.equal((await call(URL_, req("getProgramAccounts", ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"]))).code, 403);
-assert.equal((await call(URL_, undefined, undefined, "GET")).code, 405);
+const status = await call(URL_, undefined, undefined, "GET");
+assert.deepEqual([status.code, status.body], [200, { configured: true }]);
+assert.deepEqual((await call(null, undefined, undefined, "GET")).body, { configured: false });
+assert.equal((await call(URL_, undefined, undefined, "PUT")).code, 405);
 const bad = await call(URL_, req("getSlot"), async () => { throw Error(URL_); });
 assert.equal(bad.code, 502); assert.ok(!JSON.stringify(bad.body).includes("s3cret"));
 
