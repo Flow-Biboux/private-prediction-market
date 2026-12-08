@@ -8,7 +8,7 @@ const allowed = c => METHODS.has(c?.method) && (c.method !== "getProgramAccounts
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
-  const url = process.env.DEVNET_RPC_URL;
+  const url = process.env.DEVNET_RPC_URL || process.env.RPC_URL || process.env.rpc_url;
   if (!url) return res.status(503).json({ error: "no private RPC configured" });
   const calls = Array.isArray(req.body) ? req.body : [req.body];
   if (!calls.length || calls.length > 10 || !calls.every(allowed)) return res.status(403).json({ error: "method not allowed" });

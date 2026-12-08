@@ -24,6 +24,14 @@ assert.equal((await call(URL_, undefined, undefined, "GET")).code, 405);
 const bad = await call(URL_, req("getSlot"), async () => { throw Error(URL_); });
 assert.equal(bad.code, 502); assert.ok(!JSON.stringify(bad.body).includes("s3cret"));
 
+for (const name of ["RPC_URL", "rpc_url"]) {
+  delete process.env.DEVNET_RPC_URL; process.env[name] = URL_;
+  const out = {}; globalThis.fetch = async u => (out.u = u, { status: 200, text: async () => "{}" });
+  await handler({ method: "POST", body: req("getSlot") }, { setHeader() {}, status() { return this; }, json() {}, send() {} });
+  assert.equal(out.u, URL_, name + " is ignored");
+  delete process.env[name];
+}
+
 // Page: use the proxy when configured, the public RPC otherwise. Retries on 429 stay on.
 const page = read("../web/try.html");
 const src = page.slice(page.indexOf("let proxy ="), page.indexOf("const conn ="));
