@@ -39,6 +39,7 @@ async function refresh() {
     $("price").textContent = `Pyth SOL/USD on devnet: $${feed.price.toFixed(2)}`;
     if (!$("strike").value) $("strike").value = Math.floor(feed.price);
     m = game.market ? await c.readMarket(game.market) : null;
+    if (m && wallet) { game.positions = await c.findPositions(game.market, wallet.publicKey); store.set("game", game); }
   } catch (e) { $("price").textContent = "Could not read devnet: " + e.message; }
   render();
 }
@@ -64,7 +65,7 @@ $("connect").onclick = () => {
       try {
         await p.connect();
         if (!p.publicKey) throw Error("wallet did not return an address");
-        wallet = p; box.replaceChildren(); await showWallet(); render();
+        wallet = p; box.replaceChildren(); await showWallet(); await refresh();
       } catch (e) { say(`${name} connect failed: ${e.message}`); }
     };
     box.append(btn);

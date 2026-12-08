@@ -18,7 +18,14 @@ export function makeClient(web3, conn) {
     if (extra.length) tx.partialSign(...extra);
     const signed = await wallet.signTransaction(tx);
     const signature = await conn.sendRawTransaction(signed.serialize());
-    const r = await conn.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
+    let r;
+    try { r = await conn.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed"); }
+    catch (e) {
+      // The RPC can report expiry for a transaction that did land: ask for its status before failing.
+      const s = (await conn.getSignatureStatus(signature, { searchTransactionHistory: true })).value;
+      if (!s || s.confirmationStatus === "processed") throw e;
+      r = { value: { err: s.err } };
+    }
     if (r.value.err) throw Error("transaction failed: " + JSON.stringify(r.value.err));
     return signature;
   }
@@ -55,5 +62,10 @@ export function makeClient(web3, conn) {
   }
   const settle = (wallet, market) => send(wallet, [ix([w(new PublicKey(market)), { pubkey: FEED_ACCT, isSigner: false, isWritable: false }], bytes([2]))]);
   const claim = (wallet, market, position) => send(wallet, [ix([w(new PublicKey(market)), w(new PublicKey(position)), w(wallet.publicKey, true)], bytes([3]))]);
-  return { readFeed, readMarket, createMarket, bet, settle, claim, FEED_ACCT };
+  // Bets are recovered from the chain, so a lost confirmation or a cleared browser does not lose them.
+  async function findPositions(market, owner) {
+    const found = await conn.getProgramAccounts(PROGRAM, { commitment: "confirmed", filters: [{ dataSize: 80 }, { memcmp: { offset: 16, bytes: market } }, { memcmp: { offset: 48, bytes: owner.toBase58() } }] });
+    return found.map(({ pubkey, account }) => ({ address: pubkey.toBase58(), side: account.data[0], claimed: account.data[1] === 1 }));
+  }
+  return { findPositions, readFeed, readMarket, createMarket, bet, settle, claim, FEED_ACCT };
 }
