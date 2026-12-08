@@ -112,7 +112,14 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
     }
     return signature;
   }
-  const claim = (wallet, market, position, isPrivate = false) => send(wallet, [ix([w(new PublicKey(market)), w(new PublicKey(position)), w(wallet.publicKey, true)], bytes([3]), pid(isPrivate, market))]);
+  const claimIx = (wallet, market, position, isPrivate) => ix([w(new PublicKey(market)), w(new PublicKey(position)), w(wallet.publicKey, true)], bytes([3]), pid(isPrivate, market));
+  const claim = (wallet, market, position, isPrivate = false) => send(wallet, [claimIx(wallet, market, position, isPrivate)]);
+  // One approval for all your claims. Ten per transaction keeps it under the size limit.
+  async function claimAll(wallet, market, positions, isPrivate = false) {
+    let sig;
+    for (let i = 0; i < positions.length; i += 10) sig = await send(wallet, positions.slice(i, i + 10).map(p => claimIx(wallet, market, p, isPrivate)));
+    return sig;
+  }
   const privateProgram = market => privateOf.get(String(market)) || PRIVATE_PROGRAM;
   const pid = (isPrivate, market) => isPrivate ? privateProgram(market) : PROGRAM;
   // Every market where this wallet still has an unclaimed private bet, on either deployment.
@@ -120,10 +127,15 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
     const list = [];
     for (const program of [PRIVATE_PROGRAM, OLD_PRIVATE_PROGRAM]) {
       const found = await conn.getProgramAccounts(program, { commitment: "confirmed", filters: [{ dataSize: 112 }, { memcmp: { offset: 48, bytes: owner.toBase58() } }] });
+      const open = found.map(f => f.account.data).filter(d => d[1] !== 1).map(d => ({ d, market: new PublicKey(d.slice(16, 48)).toBase58() }));
+      const keys = [...new Set(open.map(o => o.market))], markets = new Map();
+      for (let i = 0; i < keys.length; i += 100)
+        (await conn.getMultipleAccountsInfo(keys.slice(i, i + 100).map(k => new PublicKey(k)))).forEach((a, j) => markets.set(keys[i + j], a?.data));
       const count = new Map();
-      for (const { account: { data: d } } of found) {
-        if (d[1] === 1) continue;
-        const market = new PublicKey(d.slice(16, 48)).toBase58();
+      for (const { d, market } of open) {
+        const m = markets.get(market);
+        // Lost: settled, someone revealed the winning side, and this bet is not one of them.
+        if (m && m[0] === 2 && (m[1] === 1 || m[1] === 2) && view(m).getBigUint64(m[1] === 1 ? 40 : 48, true) > 0n && (d[2] !== 1 || d[0] !== m[1])) continue;
         count.set(market, (count.get(market) || 0) + 1);
       }
       for (const [market, bets] of count) list.push({ market, bets, old: program === OLD_PRIVATE_PROGRAM });
@@ -158,5 +170,5 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
     const found = await conn.getProgramAccounts(PROGRAM, { commitment: "confirmed", filters: [{ dataSize: 80 }, { memcmp: { offset: 16, bytes: market } }, { memcmp: { offset: 48, bytes: owner.toBase58() } }] });
     return found.map(({ pubkey, account }) => ({ address: pubkey.toBase58(), side: account.data[0], claimed: account.data[1] === 1 }));
   }
-  return { myMarkets, settleWithPrice, createPrivateMarket, commit, reveal, findCommits, findPositions, readFeed, parseFeed, readMarket, createMarket, bet, settle, claim, FEED_ACCT };
+  return { claimAll, myMarkets, settleWithPrice, createPrivateMarket, commit, reveal, findCommits, findPositions, readFeed, parseFeed, readMarket, createMarket, bet, settle, claim, FEED_ACCT };
 }

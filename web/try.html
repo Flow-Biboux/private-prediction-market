@@ -165,7 +165,7 @@ $("settle").onclick = () => run("Settle", async () => {
     pushOracleProgramId: new web3.PublicKey("pyt2F414BA6dPttK6RddPZUdHfapoBN24GL5wbrPCou") });
   return c.settleWithPrice(wallet, game.market, m.isPrivate, fresh.data, receiver);
 });
-$("claim").onclick = async () => { for (const p of claimable()) await run("Claim", () => c.claim(wallet, game.market, p.address, m.isPrivate)); };
+$("claim").onclick = async () => { await run("Claim", () => c.claimAll(wallet, game.market, claimable().map(p => p.address), m.isPrivate)); await showMine(); };
 $("pub").onchange = $("priv").onchange = render;
 $("backup").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(secrets())], { type: "application/json" })); a.download = "pyth-settle-secrets.json"; a.click(); };
 $("restore").onchange = async e => { try { store.set("secrets", { ...secrets(), ...JSON.parse(await e.target.files[0].text()) }); say("Secrets restored."); render(); } catch (err) { say("Restore failed: " + err.message); } };

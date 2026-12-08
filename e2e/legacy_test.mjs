@@ -12,6 +12,7 @@ const commit = (m, claimed = 0) => { const d = Buffer.alloc(112); d[0] = 1; d[1]
 const accounts = { [OLD]: [commit(mOld), commit(mOld), commit(mOld)], [NEW]: [commit(mNew), commit(mNew), commit(mNew), commit(mNew, 1)] };
 let sent;
 const conn = {
+  getMultipleAccountsInfo: async ks => ks.map(() => ({ data: market() })),
   getAccountInfo: async k => ({ data: market(), owner: new PublicKey(owners[k]) }),
   getProgramAccounts: async p => accounts[p.toBase58()] || [],
   getLatestBlockhash: async () => ({ blockhash: "11111111111111111111111111111111", lastValidBlockHeight: 1 }),
@@ -28,4 +29,16 @@ for (const [m, program] of [[mOld, OLD], [mNew, NEW]]) {
   assert.strictEqual(sent.instructions[0].programId.toBase58(), program);
 }
 await assert.rejects(c.readMarket(mBad.toBase58()), /unknown program/);
+// All claims go in one transaction (ten per transaction at most).
+const keys = n => Array.from({ length: n }, () => Keypair.generate().publicKey.toBase58());
+let txs = 0; const counting = { ...wallet, signTransaction: async tx => (txs++, wallet.signTransaction(tx)) };
+await c.claimAll(counting, mOld.toBase58(), keys(2), true);
+assert.deepStrictEqual([txs, sent.instructions.length, sent.instructions[1].programId.toBase58()], [1, 2, OLD]);
+txs = 0; await c.claimAll(counting, mNew.toBase58(), keys(12), true);
+assert.deepStrictEqual([txs, sent.instructions.length], [2, 2]);
+
+// A bet that lost has nothing to claim, so it is not listed. The fixture market settled YES.
+const lost = commit(mOld); lost.account.data[0] = 2;
+accounts[OLD] = [lost]; accounts[NEW] = [];
+assert.deepStrictEqual(await c.myMarkets(me), []);
 console.log("old and new private bets OK");
