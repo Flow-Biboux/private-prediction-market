@@ -1,10 +1,11 @@
 # Private Prediction Market (Solana)
 
-Prediction market on Solana devnet, settled permissionlessly from a Pyth price account. Private mode (commit-reveal): a bet's side is a hash on chain and every bet has the same fixed stake, so side and amount are hidden until the reveal phase after close. Design, threat model and limits in `docs/PRIVACY_DESIGN.md`. Shielded-note privacy (hiding the wallet too) is NOT built.
+Prediction market on Solana devnet, settled permissionlessly from a Pyth price account. Private mode (commit-reveal): a bet's side is stored on chain only as a hash until betting closes. Every bet has the same fixed stake, so the amount is public but reveals nothing about the side. Design, threat model and limits in `docs/PRIVACY_DESIGN.md`. Shielded-note privacy (hiding the wallet too) is NOT built.
 
 - `market/`: Pinocchio program + LiteSVM tests
 - `e2e/`: devnet end-to-end script
-- `web/`: static viewer of the recorded devnet run
+- `web/`: recorded devnet run and a live devnet "try it" page
+- `docs/ROADMAP.md`: proposed next milestones
 
 Built for the Solana Foundation Perps & Prediction Markets hackathon.
 
