@@ -19,7 +19,14 @@ import { makeClient } from "./market.js";
 let canPost = false;
 const price = () => fetch("/api/price").then(r => r.ok ? r.json() : null).catch(() => null);
 price().then(p => canPost = !!p);
-const conn = new web3.Connection(web3.clusterApiUrl("devnet"), { commitment: "confirmed", disableRetryOnRateLimit: true });
+// HTTP goes through /api/rpc when a private RPC is configured on the server, else straight to the public one.
+// The websocket always uses the public endpoint.
+let proxy = true;
+const rpcFetch = async (url, init) => {
+  if (proxy) { const r = await fetch("/api/rpc", init); if (![404, 405, 503].includes(r.status)) return r; proxy = false; }
+  return fetch(url, init);
+};
+const conn = new web3.Connection(web3.clusterApiUrl("devnet"), { commitment: "confirmed", fetch: rpcFetch });
 const c = makeClient(web3, conn), $ = id => document.getElementById(id);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 let wallet = null, game = store.get("game") || { market: null, positions: [] }, m = null, slot = 0, feed = null, busy = false;

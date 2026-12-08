@@ -45,5 +45,5 @@ assert.deepStrictEqual(calls, before, "hidden tab keeps polling");
 // Start over drops the market subscription.
 els.reset.onclick(); await flush();
 assert.deepStrictEqual(removed, [3]);
-assert.strictEqual(options.disableRetryOnRateLimit, true, "web3.js retries 429 on its own");
+assert.ok(!options.disableRetryOnRateLimit, "a 429 would kill a transaction without a retry");
 console.log("polling OK", calls);
