@@ -154,7 +154,7 @@ const bet = side => run(side === 1 ? "Bet YES" : "Bet NO", async () => {
 });
 $("yes").onclick = () => bet(1);
 $("no").onclick = () => bet(2);
-$("reveal").onclick = async () => { for (const p of unrevealed()) { const x = secrets()[p.commitment]; await run(`Reveal ${x.side === 1 ? "YES" : "NO"}`, () => c.reveal(wallet, game.market, p.address, x.side, x.salt)); } };
+$("reveal").onclick = () => run("Reveal", () => c.revealAll(wallet, game.market, unrevealed().map(p => ({ position: p.address, ...secrets()[p.commitment] }))));
 $("settle").onclick = () => run("Settle", async () => {
   const fresh = await price();
   if (!fresh || !wallet.signAllTransactions) return c.settle(wallet, game.market, m.isPrivate);

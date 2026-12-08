@@ -37,6 +37,14 @@ assert.deepStrictEqual([txs, sent.instructions.length, sent.instructions[1].prog
 txs = 0; await c.claimAll(counting, mNew.toBase58(), keys(12), true);
 assert.deepStrictEqual([txs, sent.instructions.length], [2, 2]);
 
+// All reveals go in one transaction too (eight per transaction at most), and stay under the size limit.
+const secrets = n => keys(n).map(position => ({ position, side: 1, salt: "ab".repeat(32) }));
+txs = 0; await c.revealAll(counting, mNew.toBase58(), secrets(8));
+assert.deepStrictEqual([txs, sent.instructions.length, sent.instructions[7].programId.toBase58()], [1, 8, NEW]);
+sent.feePayer = me; assert.ok(sent.compileMessage().serialize().length + 65 <= 1232, "reveal transaction too large");
+txs = 0; await c.revealAll(counting, mOld.toBase58(), secrets(9));
+assert.deepStrictEqual([txs, sent.instructions.length, sent.instructions[0].programId.toBase58()], [2, 1, OLD]);
+
 // A bet that lost has nothing to claim, so it is not listed. The fixture market settled YES.
 const lost = commit(mOld); lost.account.data[0] = 2;
 accounts[OLD] = [lost]; accounts[NEW] = [];

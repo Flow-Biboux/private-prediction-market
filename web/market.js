@@ -160,7 +160,14 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
     const keys = [w(marketKey), w(cm.kp.publicKey), w(wallet.publicKey, true), system];
     return send(wallet, [cm.create, ix(keys, bytes([5], hash), privateProgram(market))], [cm.kp]);
   }
-  const reveal = (wallet, market, position, side, salt) => send(wallet, [ix([w(new PublicKey(market)), w(new PublicKey(position)), { pubkey: wallet.publicKey, isSigner: true, isWritable: false }], bytes([6, side], unhex(salt)), privateProgram(market))]);
+  const revealIx = (wallet, market, position, side, salt) => ix([w(new PublicKey(market)), w(new PublicKey(position)), { pubkey: wallet.publicKey, isSigner: true, isWritable: false }], bytes([6, side], unhex(salt)), privateProgram(market));
+  const reveal = (wallet, market, position, side, salt) => send(wallet, [revealIx(wallet, market, position, side, salt)]);
+  // One approval for all your reveals. Eight per transaction keeps it under the size limit.
+  async function revealAll(wallet, market, bets) {
+    let sig;
+    for (let i = 0; i < bets.length; i += 8) sig = await send(wallet, bets.slice(i, i + 8).map(b => revealIx(wallet, market, b.position, b.side, b.salt)));
+    return sig;
+  }
   async function findCommits(market, owner) {
     const found = await conn.getProgramAccounts(privateProgram(market), { commitment: "confirmed", filters: [{ dataSize: 112 }, { memcmp: { offset: 16, bytes: market } }, { memcmp: { offset: 48, bytes: owner.toBase58() } }] });
     return found.map(({ pubkey, account: { data: d } }) => ({ address: pubkey.toBase58(), side: d[0], claimed: d[1] === 1, revealed: d[2] === 1, commitment: hex(d.slice(80, 112)) }));
@@ -170,5 +177,5 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
     const found = await conn.getProgramAccounts(PROGRAM, { commitment: "confirmed", filters: [{ dataSize: 80 }, { memcmp: { offset: 16, bytes: market } }, { memcmp: { offset: 48, bytes: owner.toBase58() } }] });
     return found.map(({ pubkey, account }) => ({ address: pubkey.toBase58(), side: account.data[0], claimed: account.data[1] === 1 }));
   }
-  return { claimAll, myMarkets, settleWithPrice, createPrivateMarket, commit, reveal, findCommits, findPositions, readFeed, parseFeed, readMarket, createMarket, bet, settle, claim, FEED_ACCT };
+  return { revealAll, claimAll, myMarkets, settleWithPrice, createPrivateMarket, commit, reveal, findCommits, findPositions, readFeed, parseFeed, readMarket, createMarket, bet, settle, claim, FEED_ACCT };
 }

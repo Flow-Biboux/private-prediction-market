@@ -16,7 +16,7 @@ Record on https://pyth-settle-demo.vercel.app/try.html with Solflare on devnet (
 | 0:50 | Leave the prefilled strike, Create market, approve | I create a market: will SOL be at or above this price when betting closes? |
 | 1:00 | Bet YES, approve. Bet NO, approve | I bet on both sides so you see a winner and a loser. |
 | 1:15 | Open one bet on the explorer, then show "2 hidden bet(s)" | On chain there is only a hash and a fixed stake. Nobody can see my side or copy it. |
-| 1:30 | (cut the wait, about 2.5 minutes) Click Reveal, approve both | Betting is closed. Now I reveal. A bet that is not revealed loses its stake when the other side reveals winners. |
+| 1:30 | (cut the wait, about 2.5 minutes) Click Reveal, one approval | Betting is closed. Now I reveal. A bet that is not revealed loses its stake when the other side reveals winners. |
 | 1:50 | Click Settle, approve | Settle posts a signed Pyth price to Solana and the program reads it in the same flow. It checks the owner, full verification, the feed id, the confidence, and that the price was posted after close. |
 | 2:10 | Show "Settled at $...: YES wins" | The price decided. Nobody else did. |
 | 2:20 | Click Claim, approve, show the balance | All bets are revealed, so claims open immediately. The winner takes the pool in one transaction. If nobody settles in time, everyone is refunded. |
