@@ -7,7 +7,7 @@
 <p class="note">Settling needs a new Pyth price after betting closes. On devnet this can be quick or take many minutes. If none arrives in time, Claim refunds your stake. <a href="index.html">See a completed run</a>.</p>
 <section><h2>1. Wallet</h2><button id="connect">Connect wallet</button><button id="burner">Use a throwaway browser wallet</button><div id="wallets"></div><p id="who">Not connected.</p></section>
 <section><h2>Mode</h2><label><input type="radio" name="mode" id="pub" checked> Public: your side is visible</label><br><label><input type="radio" name="mode" id="priv"> Private: your side is hidden until betting closes</label>
-<p id="privnote" class="note" hidden>You bet, wait for close, then <b>reveal</b> before the reveal window ends (about 10 minutes). No reveal means you lose the stake. The secret needed to reveal stays in this browser. Your wallet address is still public.<br><button id="backup">Download secrets</button> <label>Restore: <input type="file" id="restore" accept=".json"></label></p></section>
+<p id="privnote" class="note" hidden>You bet, wait for close, then <b>reveal</b> before the reveal window ends (about 10 minutes). Claims open as soon as every bet is revealed. No reveal means you lose the stake. The secret needed to reveal stays in this browser. Your wallet address is still public.<br><button id="backup">Download secrets</button> <label>Restore: <input type="file" id="restore" accept=".json"></label></p></section>
 <section><h2>2. Create a market</h2><p id="price">Reading Pyth price...</p><label>Strike (USD) <input id="strike" type="number" step="0.01"></label><button id="create">Create market</button><p id="share"></p></section>
 <section><h2>3. Bet 0.01 SOL (you can take both sides to see a winner and a loser)</h2><button id="yes">Bet YES</button><button id="no">Bet NO</button></section>
 <section><h2>4. Settle and claim</h2><p id="state">No market yet.</p><button id="reveal" hidden>Reveal</button><button id="settle">Settle</button><button id="claim">Claim</button><button id="reset">Start over</button></section>
@@ -30,7 +30,7 @@ const won = p => m.status === 2 && (m.outcome === 3 || p.side === m.outcome || (
 function claimable() {
   if (!m) return [];
   const expired = m.status === 1 && slot > m.close + m.window;
-  if (!(m.status === 2 || expired) || (m.isPrivate && slot <= m.close + m.revealWindow)) return [];
+  if (!(m.status === 2 || expired) || (m.isPrivate && !m.allRevealed && slot <= m.close + m.revealWindow)) return [];
   return game.positions.filter(p => !p.claimed && (expired || won(p)));
 }
 const unrevealed = () => m?.isPrivate && slot >= m.close && slot <= m.close + m.revealWindow ? game.positions.filter(p => !p.revealed && secrets()[p.commitment]) : [];
@@ -50,9 +50,9 @@ function render() {
   if ($("share").dataset.link !== link) { $("share").dataset.link = link; $("share").replaceChildren(); if (link) { const a = document.createElement("a"); a.href = link; a.textContent = "Link to invite someone to this market"; $("share").append(a); } }
   if (!m) { $("state").textContent = "No market yet."; return; }
   let s = `Strike $${m.strike}. `;
-  s += m.isPrivate ? `${m.commits} hidden bet(s) of ${m.stake} SOL. Revealed: YES ${m.yes} SOL, NO ${m.no} SOL. ` : `Pool: YES ${m.yes} SOL, NO ${m.no} SOL. `;
+  s += m.isPrivate ? `${m.commits} hidden bet(s) of ${m.stake} SOL. Revealed ${m.revealed}/${m.commits}: YES ${m.yes} SOL, NO ${m.no} SOL. ` : `Pool: YES ${m.yes} SOL, NO ${m.no} SOL. `;
   if (!closed) s += `Betting closes in ${wait(m.close - slot)}. `;
-  else if (m.isPrivate && slot <= m.close + m.revealWindow) s += unrevealed().length ? `REVEAL NOW: ${wait(m.close + m.revealWindow - slot)} left. ` : `${wallet && game.positions.length && game.positions.every(p => p.revealed) ? "Your bets are revealed. " : ""}Claims stay locked for ${wait(m.close + m.revealWindow - slot)} so every bettor can reveal. `;
+  else if (m.isPrivate && !m.allRevealed && slot <= m.close + m.revealWindow) s += unrevealed().length ? `REVEAL NOW: ${wait(m.close + m.revealWindow - slot)} left. ` : `${wallet && game.positions.length && game.positions.every(p => p.revealed) ? "Your bets are revealed. " : ""}Claims stay locked for ${wait(m.close + m.revealWindow - slot)} so every bettor can reveal (or until all bets are revealed). `;
   if (m.status === 2) s += `Settled at $${m.settledPrice.toFixed(2)}: ${["", "YES wins", "NO wins", "refund"][m.outcome]}.`;
   else if (expired) s += "Nobody settled in time: claim your refund.";
   else if (closed) s += !canPost && feed && feed.posted < m.close ? "Waiting for Pyth to post a new devnet price." : "Anyone can settle now.";

@@ -58,3 +58,15 @@ assert.equal(sent.length, 2);
 assert.ok(sent[0].signatures.every(s => s.some(b => b)), "ephemeral signer must sign too");
 assert.equal(sig, "sig2");
 console.log("price proxy and settle-with-price OK");
+
+// readMarket: reveal progress, used by the page to unlock Claim early
+const raw = Buffer.alloc(128); raw[2] = 1;
+const put = (o, n) => raw.writeBigUInt64LE(BigInt(n), o);
+put(104, 1e7); put(120, 3); put(40, 1e7); put(48, 1e7);
+const reader = makeClient(web3, { getAccountInfo: async () => ({ data: raw }) });
+let got = await reader.readMarket(market);
+assert.deepEqual([got.revealed, got.commits, got.allRevealed], [2, 3, false]);
+put(48, 2e7);
+got = await reader.readMarket(market);
+assert.deepEqual([got.revealed, got.commits, got.allRevealed], [3, 3, true]);
+console.log("reveal progress OK");

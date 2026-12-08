@@ -519,13 +519,16 @@ fn claim_private(pid: &Address, market: &mut AccountView, cm: &mut AccountView, 
         }
         let close = rd_u64(&m, 8);
         let window = rd_u64(&m, 16);
-        if clock.slot <= close.saturating_add(rd_u64(&m, 112)) {
-            return Err(E::RevealOpen.into());
-        }
         let stake = rd_u64(&c, 8);
         let yes = rd_u64(&m, 40);
         let no = rd_u64(&m, 48);
         let pool = (rd_u64(&m, 120) as u128) * (stake as u128);
+        // Claims open at the reveal deadline, or earlier once every bet is revealed:
+        // no bet can be added after close, so the totals can no longer change.
+        let all_revealed = (yes as u128) + (no as u128) == pool;
+        if !all_revealed && clock.slot <= close.saturating_add(rd_u64(&m, 112)) {
+            return Err(E::RevealOpen.into());
+        }
         let outcome = if m[0] == ST_SETTLED {
             m[1]
         } else if m[0] == ST_OPEN && clock.slot > close.saturating_add(window) {

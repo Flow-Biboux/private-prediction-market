@@ -353,17 +353,34 @@ fn t6_unrevealed_stake_is_forfeited_to_revealed_winners() {
 }
 
 #[test]
-fn t7_claim_before_reveal_deadline_rejected() {
+fn t7_claim_before_reveal_deadline_rejected_while_a_bet_is_unrevealed() {
     let (mut w, payer) = new_private(STRIKE, CLOSE, WIN, RW);
     let a = place(&mut w, 1, 1);
+    let _silent = place(&mut w, 2, 2);
     w.svm.warp_to_slot(CLOSE + 5);
     reveal(&mut w, &a).unwrap();
     settle_yes(&mut w, &payer);
-    assert_eq!(claim(&mut w, &a), Err(REVEAL_OPEN), "totals are not final until the reveal deadline");
+    assert_eq!(claim(&mut w, &a), Err(REVEAL_OPEN), "1/2 revealed: totals are not final yet");
     w.svm.warp_to_slot(CLOSE + RW); // deadline slot itself still allows reveals
     assert_eq!(claim(&mut w, &a), Err(REVEAL_OPEN));
     w.svm.warp_to_slot(CLOSE + RW + 1);
-    assert_eq!(claim_payout(&mut w, &a), STAKE); // sole bettor: gets own stake back
+    assert_eq!(claim_payout(&mut w, &a), 2 * STAKE);
+}
+
+#[test]
+fn t17_claim_opens_early_once_every_bet_is_revealed() {
+    let (mut w, payer) = new_private(STRIKE, CLOSE, WIN, RW);
+    let a = place(&mut w, 1, 1);
+    let b = place(&mut w, 2, 2);
+    w.svm.warp_to_slot(CLOSE + 5);
+    reveal(&mut w, &a).unwrap();
+    reveal(&mut w, &b).unwrap();
+    assert_eq!(claim(&mut w, &a), Err(NOT_SETTLED), "all revealed but no price yet");
+    settle_yes(&mut w, &payer);
+    // 2/2 revealed: no need to wait for the reveal deadline
+    assert_eq!(claim_payout(&mut w, &a), 2 * STAKE);
+    assert_eq!(claim_payout(&mut w, &b), 0);
+    assert_eq!(bal(&w, &w.market), 3_000_000);
 }
 
 #[test]

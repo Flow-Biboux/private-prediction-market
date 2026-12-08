@@ -64,7 +64,8 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
     const a = await conn.getAccountInfo(new PublicKey(address));
     if (!a) throw Error("market not found");
     const d = a.data, v = view(d), u = o => Number(v.getBigUint64(o, true));
-    return { status: d[0], outcome: d[1], close: u(8), window: u(16), strike: Number(v.getBigInt64(24, true)) / 1e8,
+    const revealed = d[2] === 1 && u(104) ? Math.round((u(40) + u(48)) / u(104)) : 0;
+    return { revealed, allRevealed: d[2] === 1 && u(120) > 0 && revealed === u(120), status: d[0], outcome: d[1], close: u(8), window: u(16), strike: Number(v.getBigInt64(24, true)) / 1e8,
       isPrivate: d[2] === 1, stake: u(104) / 1e9, revealWindow: u(112), commits: u(120), yes: u(40) / 1e9, no: u(48) / 1e9, settledPrice: Number(v.getBigInt64(88, true)) / 1e8 };
   }
   async function createMarket(wallet, strikeUsd, closeInSlots = 600, windowSlots = 9000) {
