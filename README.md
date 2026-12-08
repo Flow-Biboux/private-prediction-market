@@ -12,7 +12,7 @@ Built for the Solana Foundation Perps & Prediction Markets hackathon.
 ## Build and test (verified 2026-11-24)
 
 ```
-cargo build-sbf --manifest-path market/program/Cargo.toml   # -> market/target/deploy/pyth_market.so (34 KB)
+cargo build-sbf --manifest-path market/program/Cargo.toml   # -> market/target/deploy/pyth_market.so (30 KB)
 cd market/tests-svm && cargo test                           # 14 public + 16 private LiteSVM tests, all pass
 node e2e/commit_vector.mjs                                  # offline commitment test vector; web/commit.html computes the same hash
 ```

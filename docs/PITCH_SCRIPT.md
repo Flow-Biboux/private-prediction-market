@@ -1,21 +1,28 @@
-# 3-minute pitch script (Biboux records; read as is, ~430 words)
+# 3-minute video: what to show and what to say
 
-[0:00] Prediction markets have one weak point: who decides the outcome. Many use an admin or a small committee. If that key is wrong or bought, the market is wrong.
+Record on https://pyth-settle-demo.vercel.app/try.html with Solflare on devnet (at least 0.1 devnet SOL). Cut the waiting in the edit.
 
-[0:20] Pyth Settle removes that step. A market is a question: will the Pyth price of a feed be above a strike at a close slot. After close, anyone can call settle. The program reads the Pyth price account itself and decides.
+## Before recording
+- Close other tabs of the page, hide bookmarks and unrelated wallets or balances, never open Vercel, Helius or a terminal showing a URL with a key.
+- If an old market is shown, click Start over. Select Private mode. Connect the wallet.
 
-[0:45] What does the program check? That the account is owned by a Pyth receiver program. That the update is fully verified. That the feed id matches the market. That the confidence is under one percent of the price. And that the price was posted after the close and inside a settlement window. If any check fails, settle fails.
+## Shots
 
-[1:15] If nobody settles in the window, or nobody bet on the winning side, everyone gets their stake back. Winners split the pool pro rata. Losers get nothing.
+| Time | On screen | Say |
+|---|---|---|
+| 0:00 | Home page, title | Prediction markets have one weak point: who decides the outcome. Often it is an admin or a committee. If that key is wrong or bought, the market is wrong. |
+| 0:20 | Click "Try it yourself" | Pyth Settle removes that step. Anyone can settle. The program reads a Pyth price itself and decides YES or NO. No admin, no resolver. |
+| 0:35 | Private mode selected, wallet connected | This is live on Solana devnet. I use private mode: your side stays hidden until betting closes. |
+| 0:50 | Leave the prefilled strike, Create market, approve | I create a market: will SOL be at or above this price when betting closes? |
+| 1:00 | Bet YES, approve. Bet NO, approve | I bet on both sides so you see a winner and a loser. |
+| 1:15 | Open one bet on the explorer, then show "2 hidden bet(s)" | On chain there is only a hash and a fixed stake. Nobody can see my side or copy it. |
+| 1:30 | (cut the wait, about 2.5 minutes) Click Reveal, approve both | Betting is closed. Now I reveal. A bet that is not revealed loses its stake when the other side reveals winners. |
+| 1:50 | Click Settle, approve | Settle posts a signed Pyth price to Solana and the program reads it in the same flow. It checks the owner, full verification, the feed id, the confidence, and that the price was posted after close. |
+| 2:10 | Show "Settled at $...: YES wins" | The price decided. Nobody else did. |
+| 2:20 | Click Claim, approve, show the balance | All bets are revealed, so claims open immediately. The winner takes the pool in one transaction. If nobody settles in time, everyone is refunded. |
+| 2:35 | GitHub repo | Written in Pinocchio, 30 kilobytes, with 31 LiteSVM tests. |
+| 2:42 | Stay on the repo | Limits, honestly: not audited, native SOL only, wallets stay public. And a known issue: settle checks when a price was posted on chain, not when Pyth published it. Rejecting old prices is the next fix. Thanks. |
 
-[1:25] And there is a private mode. A bet is only a hash of the side plus a random salt, with one fixed stake, so before close nobody can see which side you took or copy it. After close you reveal. Skip the reveal and you forfeit your stake. Settle never needs the reveals, so hidden bets cannot block it.
-
-[1:35] It is written in Pinocchio, thirty-four kilobytes, no dependencies besides the system program. Thirty LiteSVM tests cover the happy path and each rejection, sixteen of them for the private mode, and one test settles with a real Pyth SOL/USD account taken from devnet.
-
-[2:00] Demo. [Show e2e/RESULT.json or the terminal run.] Devnet program BBdMh... I create a market with strike 64 dollars for SOL/USD, two bets of 0.01 SOL, one YES, one NO. After the close, I settle with the live Pyth Core Compatible push feed. The market reads 69.56, outcome YES, and the YES bettor claims 0.02 SOL while the NO bettor gets zero.
-
-[2:20] Private demo, devnet program 4Zqoq... Two commits are on chain: the side byte reads zero until reveal. After close both reveal, settle reads the live Pyth SOL/USD at 70.16, YES wins, the YES bettor claims 0.02 SOL, the NO bettor zero. Signatures are in e2e/RESULT_PRIVATE.json.
-
-[2:30] Limits, honestly. This is a demo, not audited. Native SOL only. No frontend yet. Privacy ends at reveal, wallets are still public, and the private mode is a commit-reveal scheme, not a shielded-note one. And the price used is the latest update inside the window, so a production version should lock to the first update after close, or use a TWAP.
-
-[2:50] Same builder earlier shipped pescrow, a private escrow, and a write-up on how Solana programs measure time. Thanks.
+## If something goes wrong
+- Settle greyed out right after close: wait a few seconds, then reload and reconnect.
+- A transaction fails: click the same button again, and cut it in the edit.
