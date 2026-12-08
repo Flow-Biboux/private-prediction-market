@@ -81,6 +81,27 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
     return { sig, position: p.kp.publicKey.toBase58() };
   }
   const settle = (wallet, market, isPrivate = false) => send(wallet, [ix([w(new PublicKey(market)), { pubkey: FEED_ACCT, isSigner: false, isWritable: false }], bytes([2]), pid(isPrivate))]);
+  // Post a signed Pyth update and settle on it. `receiver` is a PythSolanaReceiver (pro-compatible ids).
+  // Full verification takes more than one transaction: sign them all at once, send in order.
+  async function settleWithPrice(wallet, market, isPrivate, updates, receiver) {
+    const builder = receiver.newTransactionBuilder({ closeUpdateAccounts: true });
+    await builder.addPostPriceUpdates(updates);
+    await builder.addPriceConsumerInstructions(async priceAccountFor => [{ signers: [], instruction:
+      ix([w(new PublicKey(market)), { pubkey: priceAccountFor("0x" + hex(FEED)), isSigner: false, isWritable: false }], bytes([2]), pid(isPrivate)) }]);
+    const built = await builder.buildVersionedTransactions({ computeUnitPriceMicroLamports: 50000 });
+    const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
+    for (const { tx, signers } of built) {
+      tx.message.recentBlockhash = blockhash;
+      if (signers.length) tx.sign(signers);
+    }
+    const signed = await wallet.signAllTransactions(built.map(b => b.tx));
+    let signature;
+    for (const tx of signed) {
+      const raw = tx.serialize();
+      signature = await confirm(await conn.sendRawTransaction(raw), raw, lastValidBlockHeight);
+    }
+    return signature;
+  }
   const claim = (wallet, market, position, isPrivate = false) => send(wallet, [ix([w(new PublicKey(market)), w(new PublicKey(position)), w(wallet.publicKey, true)], bytes([3]), pid(isPrivate))]);
   const pid = isPrivate => isPrivate ? PRIVATE_PROGRAM : PROGRAM;
   const system = { pubkey: SystemProgram.programId, isSigner: false, isWritable: false };
@@ -111,5 +132,5 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
     const found = await conn.getProgramAccounts(PROGRAM, { commitment: "confirmed", filters: [{ dataSize: 80 }, { memcmp: { offset: 16, bytes: market } }, { memcmp: { offset: 48, bytes: owner.toBase58() } }] });
     return found.map(({ pubkey, account }) => ({ address: pubkey.toBase58(), side: account.data[0], claimed: account.data[1] === 1 }));
   }
-  return { createPrivateMarket, commit, reveal, findCommits, findPositions, readFeed, readMarket, createMarket, bet, settle, claim, FEED_ACCT };
+  return { settleWithPrice, createPrivateMarket, commit, reveal, findCommits, findPositions, readFeed, readMarket, createMarket, bet, settle, claim, FEED_ACCT };
 }

@@ -15,6 +15,10 @@
 <script type="module">
 import * as web3 from "https://esm.sh/@solana/web3.js@1.98.4";
 import { makeClient } from "./market.js";
+// With a server-side Pyth key, Settle posts a fresh price itself. Without one it uses the devnet push feed.
+let canPost = false;
+const price = () => fetch("/api/price").then(r => r.ok ? r.json() : null).catch(() => null);
+price().then(p => canPost = !!p);
 const conn = new web3.Connection(web3.clusterApiUrl("devnet"), "confirmed");
 const c = makeClient(web3, conn), $ = id => document.getElementById(id);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
@@ -40,7 +44,7 @@ function render() {
   $("yes").disabled = $("no").disabled = !ready || !m || closed;
   $("reveal").hidden = !m?.isPrivate;
   $("reveal").disabled = !ready || !unrevealed().length;
-  $("settle").disabled = !ready || !m || m.status !== 1 || !closed || expired || !feed || feed.posted < m.close;
+  $("settle").disabled = !ready || !m || m.status !== 1 || !closed || expired || (!canPost && (!feed || feed.posted < m.close));
   $("claim").disabled = !ready || !claimable().length;
   const link = game.market ? `${location.origin}${location.pathname}?market=${game.market}&mode=${$("priv").checked ? "private" : "public"}` : "";
   if ($("share").dataset.link !== link) { $("share").dataset.link = link; $("share").replaceChildren(); if (link) { const a = document.createElement("a"); a.href = link; a.textContent = "Link to invite someone to this market"; $("share").append(a); } }
@@ -51,7 +55,7 @@ function render() {
   else if (m.isPrivate && slot <= m.close + m.revealWindow) s += unrevealed().length ? `REVEAL NOW: ${wait(m.close + m.revealWindow - slot)} left. ` : `${wallet && game.positions.length && game.positions.every(p => p.revealed) ? "Your bets are revealed. " : ""}Claims stay locked for ${wait(m.close + m.revealWindow - slot)} so every bettor can reveal. `;
   if (m.status === 2) s += `Settled at $${m.settledPrice.toFixed(2)}: ${["", "YES wins", "NO wins", "refund"][m.outcome]}.`;
   else if (expired) s += "Nobody settled in time: claim your refund.";
-  else if (closed) s += feed && feed.posted < m.close ? "Waiting for Pyth to post a new devnet price." : "Anyone can settle now.";
+  else if (closed) s += !canPost && feed && feed.posted < m.close ? "Waiting for Pyth to post a new devnet price." : "Anyone can settle now.";
   if (wallet && game.positions.length) s += ` Your bets: ${game.positions.map(p => { const side = p.side || secrets()[p.commitment]?.side; return (side === 1 ? "YES" : side === 2 ? "NO" : "hidden") + (p.claimed ? " (claimed)" : m.isPrivate && !p.revealed ? " (not revealed)" : ""); }).join(", ")}.`;
   $("state").textContent = s;
 }
@@ -98,7 +102,8 @@ $("burner").onclick = async () => {
   let secret = store.get("burner");
   if (!secret) { secret = Array.from(web3.Keypair.generate().secretKey); store.set("burner", secret); }
   const kp = web3.Keypair.fromSecretKey(Uint8Array.from(secret));
-  wallet = { publicKey: kp.publicKey, signTransaction: async tx => { tx.partialSign(kp); return tx; } };
+  wallet = { publicKey: kp.publicKey, signTransaction: async tx => { tx.partialSign(kp); return tx; },
+    signAllTransactions: async txs => { txs.forEach(t => t.sign([kp])); return txs; } };
   await showWallet(); render();
   say("Throwaway wallet ready. Send it devnet SOL from the faucet (0.1 is plenty), then press the button again to refresh the balance.");
 };
@@ -113,7 +118,16 @@ const bet = side => run(side === 1 ? "Bet YES" : "Bet NO", async () => {
 $("yes").onclick = () => bet(1);
 $("no").onclick = () => bet(2);
 $("reveal").onclick = async () => { for (const p of unrevealed()) { const x = secrets()[p.commitment]; await run(`Reveal ${x.side === 1 ? "YES" : "NO"}`, () => c.reveal(wallet, game.market, p.address, x.side, x.salt)); } };
-$("settle").onclick = () => run("Settle", () => c.settle(wallet, game.market, m.isPrivate));
+$("settle").onclick = () => run("Settle", async () => {
+  const fresh = await price();
+  if (!fresh || !wallet.signAllTransactions) return c.settle(wallet, game.market, m.isPrivate);
+  const sdk = await import("https://esm.sh/@pythnetwork/pyth-solana-receiver@0.17.0?deps=@solana/web3.js@1.98.4");
+  const receiver = new sdk.PythSolanaReceiver({ connection: conn, wallet,
+    receiverProgramId: new web3.PublicKey("rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp"),
+    wormholeProgramId: new web3.PublicKey("HDw2E7P8X1SkCyjvoGsfBGAVUutKcj874bXjHrpVYrVL"),
+    pushOracleProgramId: new web3.PublicKey("pyt2F414BA6dPttK6RddPZUdHfapoBN24GL5wbrPCou") });
+  return c.settleWithPrice(wallet, game.market, m.isPrivate, fresh.data, receiver);
+});
 $("claim").onclick = async () => { for (const p of claimable()) await run("Claim", () => c.claim(wallet, game.market, p.address, m.isPrivate)); };
 $("pub").onchange = $("priv").onchange = render;
 $("backup").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(secrets())], { type: "application/json" })); a.download = "pyth-settle-secrets.json"; a.click(); };
