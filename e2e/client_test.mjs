@@ -44,7 +44,7 @@ replies = [() => ({ err: { Custom: 6010 }, confirmationStatus: "confirmed" })];
 await assert.rejects(c.settle(wallet, market), /6010/);
 // private mode: bytes, accounts and commitment hash match the program
 replies = []; height = 0;
-const PRIV = "4Zqoqp2FqcxJ4GT7TTpv7RoMspzZvrAdD4YjVpPm3Hyc";
+const PRIV = "V8WbMn5goJGZvw8yQ9jqx9QteJ4uTMMwKF2h85qt3sV";
 const pm = (await c.createPrivateMarket(wallet, 64)).market;
 assert.deepEqual(last().data, Buffer.concat([Buffer.from([4]), FEED, u64(64e8), i32(-8), u64(1600), u64(9000), u64(1e7), u64(2400)]));
 assert.equal(last().programId.toBase58(), PRIV);

@@ -50,7 +50,7 @@ const market = web3.Keypair.generate().publicKey.toBase58();
 const sig = await makeClient(web3, conn, { pollMs: 1 }).settleWithPrice(wallet, market, true, ["AAA="], receiver);
 assert.deepEqual(posted, ["AAA="]);
 const { instruction } = consumer[0];
-assert.equal(instruction.programId.toBase58(), "4Zqoqp2FqcxJ4GT7TTpv7RoMspzZvrAdD4YjVpPm3Hyc");
+assert.equal(instruction.programId.toBase58(), "V8WbMn5goJGZvw8yQ9jqx9QteJ4uTMMwKF2h85qt3sV");
 assert.deepEqual([...instruction.data], [2]);
 assert.equal(instruction.keys[1].pubkey, priceAccount);
 assert.equal(signCalls, 1);

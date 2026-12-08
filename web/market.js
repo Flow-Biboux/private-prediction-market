@@ -4,7 +4,7 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
   const PROGRAM = new PublicKey("BBdMhhhLDFujmy7h3rR8Qn9e16AGibzevMAzVPf46e4A");
   const FEED = Uint8Array.from("ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d".match(/../g), h => parseInt(h, 16)); // SOL/USD
   const FEED_ACCT = PublicKey.findProgramAddressSync([Uint8Array.of(0, 0), FEED], new PublicKey("pyt2F414BA6dPttK6RddPZUdHfapoBN24GL5wbrPCou"))[0];
-  const PRIVATE_PROGRAM = new PublicKey("4Zqoqp2FqcxJ4GT7TTpv7RoMspzZvrAdD4YjVpPm3Hyc");
+  const PRIVATE_PROGRAM = new PublicKey("V8WbMn5goJGZvw8yQ9jqx9QteJ4uTMMwKF2h85qt3sV");
   const hex = u => Array.from(u, b => b.toString(16).padStart(2, "0")).join("");
   const unhex = s => Uint8Array.from(s.match(/../g), h => parseInt(h, 16));
   const bytes = (...parts) => { const out = []; for (const p of parts) out.push(...p); return Uint8Array.from(out); };
