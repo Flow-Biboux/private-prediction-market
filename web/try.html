@@ -5,9 +5,11 @@
 <p>You create a market, bet, and settle it. The program reads the Pyth price itself. No admin decides.</p>
 <p class="note">Devnet only, unaudited demo. Set your wallet to <b>devnet</b>. Need test SOL? <a href="https://faucet.solana.com" target="_blank">faucet.solana.com</a></p>
 <section><h2>1. Wallet</h2><button id="connect">Connect wallet</button><button id="burner">Use a throwaway browser wallet</button><div id="wallets"></div><p id="who">Not connected.</p></section>
-<section><h2>2. Create a market</h2><p id="price">Reading Pyth price...</p><label>Strike (USD) <input id="strike" type="number" step="0.01"></label><button id="create">Create market</button></section>
+<section><h2>Mode</h2><label><input type="radio" name="mode" id="pub" checked> Public: your side is visible</label><br><label><input type="radio" name="mode" id="priv"> Private: your side is hidden until betting closes</label>
+<p id="privnote" class="note" hidden>You bet, wait for close, then <b>reveal</b> before the reveal window ends (about 10 minutes). No reveal means you lose the stake. The secret needed to reveal stays in this browser. Your wallet address is still public.<br><button id="backup">Download secrets</button> <label>Restore: <input type="file" id="restore" accept=".json"></label></p></section>
+<section><h2>2. Create a market</h2><p id="price">Reading Pyth price...</p><label>Strike (USD) <input id="strike" type="number" step="0.01"></label><button id="create">Create market</button><p id="share"></p></section>
 <section><h2>3. Bet 0.01 SOL (you can take both sides to see a winner and a loser)</h2><button id="yes">Bet YES</button><button id="no">Bet NO</button></section>
-<section><h2>4. Settle and claim</h2><p id="state">No market yet.</p><button id="settle">Settle</button><button id="claim">Claim</button><button id="reset">Start over</button></section>
+<section><h2>4. Settle and claim</h2><p id="state">No market yet.</p><button id="reveal" hidden>Reveal</button><button id="settle">Settle</button><button id="claim">Claim</button><button id="reset">Start over</button></section>
 <section><h2>Transactions</h2><div id="log"></div></section>
 <script type="module">
 import * as web3 from "https://esm.sh/@solana/web3.js@1.98.4";
@@ -18,19 +20,39 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 let wallet = null, game = store.get("game") || { market: null, positions: [] }, m = null, slot = 0, feed = null, busy = false;
 const say = (text, sig) => { const p = document.createElement("p"); p.textContent = text + " "; if (sig) { const a = document.createElement("a"); a.href = `https://explorer.solana.com/tx/${sig}?cluster=devnet`; a.target = "_blank"; a.textContent = "view on explorer"; p.append(a); } $("log").prepend(p); };
 async function showWallet() { const b = await conn.getBalance(wallet.publicKey); $("who").textContent = `${wallet.publicKey.toBase58()} : ${(b / 1e9).toFixed(3)} devnet SOL`; }
+const secrets = () => store.get("secrets") || {};
+const won = p => m.status === 2 && (m.outcome === 3 || p.side === m.outcome || (m.isPrivate && (m.outcome === 1 ? m.yes : m.no) === 0));
+function claimable() {
+  if (!m) return [];
+  const expired = m.status === 1 && slot > m.close + m.window;
+  if (!(m.status === 2 || expired) || (m.isPrivate && slot <= m.close + m.revealWindow)) return [];
+  return game.positions.filter(p => !p.claimed && (expired || won(p)));
+}
+const unrevealed = () => m?.isPrivate && slot >= m.close && slot <= m.close + m.revealWindow ? game.positions.filter(p => !p.revealed && secrets()[p.commitment]) : [];
+const wait = slots => `about ${Math.max(1, Math.ceil(slots / 240))} min`; // devnet is roughly 4 slots per second
 function render() {
   const closed = m && slot >= m.close, expired = m && m.status === 1 && slot > m.close + m.window, ready = wallet && !busy;
+  if (m) { $("priv").checked = m.isPrivate; $("pub").checked = !m.isPrivate; }
+  $("pub").disabled = $("priv").disabled = !!game.market;
+  $("privnote").hidden = !$("priv").checked;
   $("create").disabled = !ready || !!game.market || !feed;
   $("yes").disabled = $("no").disabled = !ready || !m || closed;
+  $("reveal").hidden = !m?.isPrivate;
+  $("reveal").disabled = !ready || !unrevealed().length;
   $("settle").disabled = !ready || !m || m.status !== 1 || !closed || expired || !feed || feed.posted < m.close;
-  $("claim").disabled = !ready || !m || !(m.status === 2 || expired) || !game.positions.some(p => !p.claimed);
+  $("claim").disabled = !ready || !claimable().length;
+  const link = game.market ? `${location.origin}${location.pathname}?market=${game.market}&mode=${$("priv").checked ? "private" : "public"}` : "";
+  if ($("share").dataset.link !== link) { $("share").dataset.link = link; $("share").replaceChildren(); if (link) { const a = document.createElement("a"); a.href = link; a.textContent = "Link to invite someone to this market"; $("share").append(a); } }
   if (!m) { $("state").textContent = "No market yet."; return; }
-  let s = `Strike $${m.strike}. Pool: YES ${m.yes} SOL, NO ${m.no} SOL. `;
+  let s = `Strike $${m.strike}. `;
+  s += m.isPrivate ? `${m.commits} hidden bet(s) of ${m.stake} SOL. Revealed: YES ${m.yes} SOL, NO ${m.no} SOL. ` : `Pool: YES ${m.yes} SOL, NO ${m.no} SOL. `;
+  if (!closed) s += `Betting closes in ${wait(m.close - slot)}. `;
+  else if (m.isPrivate && slot <= m.close + m.revealWindow) s += `REVEAL NOW: ${wait(m.close + m.revealWindow - slot)} left. `;
   if (m.status === 2) s += `Settled at $${m.settledPrice.toFixed(2)}: ${["", "YES wins", "NO wins", "refund"][m.outcome]}.`;
-  else if (!closed) s += `Betting open for ${m.close - slot} more slots.`;
   else if (expired) s += "Nobody settled in time: claim your refund.";
-  else if (feed && feed.posted < m.close) s += "Closed. Waiting for Pyth to post a new devnet price (can take a few minutes).";
-  else s += "Closed. Anyone can settle now.";
+  else if (closed) s += feed && feed.posted < m.close ? "Waiting for Pyth to post a new devnet price." : "Anyone can settle now.";
+  if (m.isPrivate && m.status === 2 && slot <= m.close + m.revealWindow) s += " Claims open when the reveal window ends.";
+  if (wallet && game.positions.length) s += ` Your bets: ${game.positions.map(p => { const side = p.side || secrets()[p.commitment]?.side; return (side === 1 ? "YES" : side === 2 ? "NO" : "hidden") + (p.claimed ? " (claimed)" : m.isPrivate && !p.revealed ? " (not revealed)" : ""); }).join(", ")}.`;
   $("state").textContent = s;
 }
 async function refresh() {
@@ -39,7 +61,8 @@ async function refresh() {
     $("price").textContent = `Pyth SOL/USD on devnet: $${feed.price.toFixed(2)}`;
     if (!$("strike").value) $("strike").value = Math.floor(feed.price);
     m = game.market ? await c.readMarket(game.market) : null;
-    if (m && wallet) { game.positions = await c.findPositions(game.market, wallet.publicKey); store.set("game", game); }
+    if (m && wallet) { game.positions = await (m.isPrivate ? c.findCommits : c.findPositions)(game.market, wallet.publicKey); store.set("game", game); }
+    else game.positions = [];
   } catch (e) { $("price").textContent = "Could not read devnet: " + e.message; }
   render();
 }
@@ -79,12 +102,24 @@ $("burner").onclick = async () => {
   await showWallet(); render();
   say("Throwaway wallet ready. Send it devnet SOL from the faucet (0.1 is plenty), then press the button again to refresh the balance.");
 };
-$("create").onclick = () => run("Create market", async () => { const r = await c.createMarket(wallet, Number($("strike").value)); game = { market: r.market, positions: [] }; return r.sig; });
-const bet = side => run(side === 1 ? "Bet YES" : "Bet NO", async () => { const r = await c.bet(wallet, game.market, side, 0.01); game.positions.push({ address: r.position, side, claimed: false }); return r.sig; });
+$("create").onclick = () => run("Create market", async () => { const r = await ($("priv").checked ? c.createPrivateMarket : c.createMarket)(wallet, Number($("strike").value)); game = { market: r.market, positions: [] }; return r.sig; });
+const bet = side => run(side === 1 ? "Bet YES" : "Bet NO", async () => {
+  if (!m.isPrivate) return (await c.bet(wallet, game.market, side, 0.01)).sig;
+  return c.commit(wallet, game.market, side, (hash, secret) => {
+    store.set("secrets", { ...secrets(), [hash]: secret });
+    if (!secrets()[hash]) throw Error("this browser cannot store the secret, so the bet was not sent");
+  });
+});
 $("yes").onclick = () => bet(1);
 $("no").onclick = () => bet(2);
-$("settle").onclick = () => run("Settle", () => c.settle(wallet, game.market));
-$("claim").onclick = async () => { for (const p of game.positions.filter(p => !p.claimed)) await run(`Claim ${p.side === 1 ? "YES" : "NO"}`, async () => { const sig = await c.claim(wallet, game.market, p.address); p.claimed = true; return sig; }); };
-$("reset").onclick = () => { game = { market: null, positions: [] }; store.set("game", game); m = null; render(); };
+$("reveal").onclick = async () => { for (const p of unrevealed()) { const x = secrets()[p.commitment]; await run(`Reveal ${x.side === 1 ? "YES" : "NO"}`, () => c.reveal(wallet, game.market, p.address, x.side, x.salt)); } };
+$("settle").onclick = () => run("Settle", () => c.settle(wallet, game.market, m.isPrivate));
+$("claim").onclick = async () => { for (const p of claimable()) await run("Claim", () => c.claim(wallet, game.market, p.address, m.isPrivate)); };
+$("pub").onchange = $("priv").onchange = render;
+$("backup").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(secrets())], { type: "application/json" })); a.download = "pyth-settle-secrets.json"; a.click(); };
+$("restore").onchange = async e => { try { store.set("secrets", { ...secrets(), ...JSON.parse(await e.target.files[0].text()) }); say("Secrets restored."); render(); } catch (err) { say("Restore failed: " + err.message); } };
+const invite = new URLSearchParams(location.search).get("market");
+if (invite) { game = { market: invite, positions: [] }; store.set("game", game); history.replaceState(null, "", location.pathname); }
+$("reset").onclick = () => { game = { market: null, positions: [] }; store.set("game", game); m = null; $("share").dataset.link = "x"; render(); };
 refresh(); setInterval(() => { if (!busy) refresh(); }, 4000);
 </script>
