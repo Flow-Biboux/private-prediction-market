@@ -1,5 +1,5 @@
 // Public-mode client. Instruction layouts match market/program/src/lib.rs and e2e/e2e.mjs.
-export function makeClient(web3, conn) {
+export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
   const { PublicKey, Keypair, SystemProgram, Transaction, TransactionInstruction } = web3;
   const PROGRAM = new PublicKey("BBdMhhhLDFujmy7h3rR8Qn9e16AGibzevMAzVPf46e4A");
   const FEED = Uint8Array.from("ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d".match(/../g), h => parseInt(h, 16)); // SOL/USD
@@ -17,17 +17,34 @@ export function makeClient(web3, conn) {
     tx.feePayer = wallet.publicKey;
     if (extra.length) tx.partialSign(...extra);
     const signed = await wallet.signTransaction(tx);
-    const signature = await conn.sendRawTransaction(signed.serialize());
-    let r;
-    try { r = await conn.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed"); }
-    catch (e) {
-      // The RPC can report expiry for a transaction that did land: ask for its status before failing.
-      const s = (await conn.getSignatureStatus(signature, { searchTransactionHistory: true })).value;
-      if (!s || s.confirmationStatus === "processed") throw e;
-      r = { value: { err: s.err } };
+    const raw = signed.serialize();
+    const signature = await conn.sendRawTransaction(raw);
+    return confirm(signature, raw, lastValidBlockHeight);
+  }
+  // Poll over HTTP: no websocket. Rebroadcast while pending. Give up only after the blockhash has
+  // expired AND a last status lookup still finds nothing.
+  async function confirm(signature, raw, lastValidBlockHeight) {
+    const status = async () => (await conn.getSignatureStatuses([signature], { searchTransactionHistory: true })).value[0];
+    const done = s => s && (s.err || s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized");
+    const end = Date.now() + 120000;
+    for (let i = 0; Date.now() < end; i++) {
+      let s = null, expired = false;
+      try {
+        s = await status();
+        if (!done(s)) {
+          expired = (await conn.getBlockHeight("confirmed")) > lastValidBlockHeight;
+          if (expired) s = await status();
+          else if (i % 3 === 2) await conn.sendRawTransaction(raw, { skipPreflight: true });
+        }
+      } catch {} // RPC hiccup or rate limit: try again
+      if (done(s)) {
+        if (s.err) throw Error("transaction failed: " + JSON.stringify(s.err) + " " + signature);
+        return signature;
+      }
+      if (expired && !s) throw Error("transaction expired without landing, safe to retry: " + signature);
+      await new Promise(r => setTimeout(r, pollMs));
     }
-    if (r.value.err) throw Error("transaction failed: " + JSON.stringify(r.value.err));
-    return signature;
+    throw Error("no answer from the RPC. Check the explorer before retrying: " + signature);
   }
   async function newAccount(wallet, space) {
     const kp = Keypair.generate();
