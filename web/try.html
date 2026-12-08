@@ -5,7 +5,7 @@
 <p>You create a market, bet, and settle it. The program reads the Pyth price itself. No admin decides.</p>
 <p class="note">Devnet only, unaudited demo. Set your wallet to <b>devnet</b>. Need test SOL? <a href="https://faucet.solana.com" target="_blank">faucet.solana.com</a></p>
 <p class="note">Settling needs a new Pyth price after betting closes. On devnet this can be quick or take many minutes. If none arrives in time, Claim refunds your stake. <a href="index.html">See a completed run</a>.</p>
-<section><h2>1. Wallet</h2><button id="connect">Connect wallet</button><button id="burner">Use a throwaway browser wallet</button><div id="wallets"></div><p id="who">Not connected.</p></section>
+<section><h2>1. Wallet</h2><button id="connect">Connect wallet</button><button id="burner">Use a throwaway browser wallet</button><div id="wallets"></div><p id="who">Not connected.</p><div id="mine"></div></section>
 <section><h2>Mode</h2><label><input type="radio" name="mode" id="pub" checked> Public: your side is visible</label><br><label><input type="radio" name="mode" id="priv"> Private: your side is hidden until betting closes</label>
 <p id="privnote" class="note" hidden>You bet, wait for close, then <b>reveal</b> before the reveal window ends (about 10 minutes). Claims open as soon as every bet is revealed. No reveal means you lose the stake. The secret needed to reveal stays in this browser. Your wallet address is still public.<br><button id="backup">Download secrets</button> <label>Restore: <input type="file" id="restore" accept=".json"></label></p></section>
 <section><h2>2. Create a market</h2><p id="price">Reading Pyth price...</p><label>Strike (USD) <input id="strike" type="number" step="0.01"></label><button id="create">Create market</button><p id="share"></p></section>
@@ -24,6 +24,18 @@ const c = makeClient(web3, conn), $ = id => document.getElementById(id);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 let wallet = null, game = store.get("game") || { market: null, positions: [] }, m = null, slot = 0, feed = null, busy = false;
 const say = (text, sig) => { const p = document.createElement("p"); p.textContent = text + " "; if (sig) { const a = document.createElement("a"); a.href = `https://explorer.solana.com/tx/${sig}?cluster=devnet`; a.target = "_blank"; a.textContent = "view on explorer"; p.append(a); } $("log").prepend(p); };
+async function showMine() {
+  try {
+    const list = await c.myMarkets(wallet.publicKey);
+    $("mine").replaceChildren();
+    for (const x of list) {
+      const btn = document.createElement("button");
+      btn.textContent = `Open market ${x.market.slice(0, 4)}…: ${x.bets} unclaimed private bet(s)${x.old ? " (old contract)" : ""}`;
+      btn.onclick = async () => { game = { market: x.market, positions: [] }; store.set("game", game); m = null; await refresh(); };
+      $("mine").append(btn);
+    }
+  } catch (e) { say("Could not list your bets: " + e.message); }
+}
 async function showWallet() { const b = await conn.getBalance(wallet.publicKey); $("who").textContent = `${wallet.publicKey.toBase58()} : ${(b / 1e9).toFixed(3)} devnet SOL`; }
 const secrets = () => store.get("secrets") || {};
 const won = p => m.status === 2 && (m.outcome === 3 || p.side === m.outcome || (m.isPrivate && (m.outcome === 1 ? m.yes : m.no) === 0));
@@ -110,7 +122,7 @@ $("connect").onclick = () => {
       try {
         await p.connect();
         if (!p.publicKey) throw Error("wallet did not return an address");
-        wallet = p; box.replaceChildren(); await showWallet(); await refresh();
+        wallet = p; box.replaceChildren(); await showWallet(); await refresh(); await showMine();
       } catch (e) { say(`${name} connect failed: ${e.message}`); }
     };
     box.append(btn);
@@ -122,7 +134,7 @@ $("burner").onclick = async () => {
   const kp = web3.Keypair.fromSecretKey(Uint8Array.from(secret));
   wallet = { publicKey: kp.publicKey, signTransaction: async tx => { tx.partialSign(kp); return tx; },
     signAllTransactions: async txs => { txs.forEach(t => t.sign([kp])); return txs; } };
-  await showWallet(); render();
+  await showWallet(); await showMine(); render();
   say("Throwaway wallet ready. Send it devnet SOL from the faucet (0.1 is plenty), then press the button again to refresh the balance.");
 };
 $("create").onclick = () => run("Create market", async () => { const r = await ($("priv").checked ? c.createPrivateMarket : c.createMarket)(wallet, Number($("strike").value)); game = { market: r.market, positions: [] }; return r.sig; });

@@ -11,7 +11,7 @@ const wallet = { connect: async () => {}, publicKey: { toBase58: () => "me" } };
 const web3 = { Connection: class { constructor(_, o) { options = o; } getSlot = async () => (calls.slot++, 10); getBalance = async () => 0; onSlotChange = f => (onSlot = f, 1); onAccountChange = (k, f) => (subs[k] = f, String(k) === "FEED" ? 2 : 3); removeAccountChangeListener = async id => removed.push(id); }, clusterApiUrl: () => "", Keypair: { generate: () => ({ secretKey: [1] }), fromSecretKey: () => ({ publicKey: wallet.publicKey }) } };
 web3.PublicKey = class { constructor(k) { return new String(k); } };
 const makeClient = () => ({
-  FEED_ACCT: "FEED", parseFeed: d => d,
+  FEED_ACCT: "FEED", parseFeed: d => d, myMarkets: async () => [],
   readFeed: async () => (calls.feed++, { price: 60, posted: 1 }),
   readMarket: async () => (calls.market++, { status: 1, close: 600, window: 9000, strike: 60, yes: 0, no: 0, isPrivate: false }),
   findPositions: async () => (calls.bets++, []),

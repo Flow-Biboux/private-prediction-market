@@ -5,6 +5,9 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
   const FEED = Uint8Array.from("ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d".match(/../g), h => parseInt(h, 16)); // SOL/USD
   const FEED_ACCT = PublicKey.findProgramAddressSync([Uint8Array.of(0, 0), FEED], new PublicKey("pyt2F414BA6dPttK6RddPZUdHfapoBN24GL5wbrPCou"))[0];
   const PRIVATE_PROGRAM = new PublicKey("V8WbMn5goJGZvw8yQ9jqx9QteJ4uTMMwKF2h85qt3sV");
+  // The first private deployment still holds bets. Only these programs are ever signed for.
+  const OLD_PRIVATE_PROGRAM = new PublicKey("4Zqoqp2FqcxJ4GT7TTpv7RoMspzZvrAdD4YjVpPm3Hyc");
+  const privateOf = new Map(); // market address -> private program that owns it
   const hex = u => Array.from(u, b => b.toString(16).padStart(2, "0")).join("");
   const unhex = s => Uint8Array.from(s.match(/../g), h => parseInt(h, 16));
   const bytes = (...parts) => { const out = []; for (const p of parts) out.push(...p); return Uint8Array.from(out); };
@@ -67,8 +70,11 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
     const a = await conn.getAccountInfo(new PublicKey(address));
     if (!a) throw Error("market not found");
     const d = a.data, v = view(d), u = o => Number(v.getBigUint64(o, true));
+    const owner = a.owner?.toBase58(), old = owner === OLD_PRIVATE_PROGRAM.toBase58();
+    if (owner && ![PROGRAM, PRIVATE_PROGRAM, OLD_PRIVATE_PROGRAM].some(p => p.toBase58() === owner)) throw Error("this market belongs to an unknown program");
+    if (d[2] === 1) privateOf.set(String(address), old ? OLD_PRIVATE_PROGRAM : PRIVATE_PROGRAM);
     const revealed = d[2] === 1 && u(104) ? Math.round((u(40) + u(48)) / u(104)) : 0;
-    return { revealed, allRevealed: d[2] === 1 && u(120) > 0 && revealed === u(120), status: d[0], outcome: d[1], close: u(8), window: u(16), strike: Number(v.getBigInt64(24, true)) / 1e8,
+    return { revealed, allRevealed: !old && d[2] === 1 && u(120) > 0 && revealed === u(120), status: d[0], outcome: d[1], close: u(8), window: u(16), strike: Number(v.getBigInt64(24, true)) / 1e8,
       isPrivate: d[2] === 1, stake: u(104) / 1e9, revealWindow: u(112), commits: u(120), yes: u(40) / 1e9, no: u(48) / 1e9, settledPrice: Number(v.getBigInt64(88, true)) / 1e8 };
   }
   async function createMarket(wallet, strikeUsd, closeInSlots = 600, windowSlots = 9000) {
@@ -84,14 +90,14 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
     const sig = await send(wallet, [p.create, ix(keys, bytes([1, side], le(Math.round(sol * 1e9), 8)))], [p.kp]);
     return { sig, position: p.kp.publicKey.toBase58() };
   }
-  const settle = (wallet, market, isPrivate = false) => send(wallet, [ix([w(new PublicKey(market)), { pubkey: FEED_ACCT, isSigner: false, isWritable: false }], bytes([2]), pid(isPrivate))]);
+  const settle = (wallet, market, isPrivate = false) => send(wallet, [ix([w(new PublicKey(market)), { pubkey: FEED_ACCT, isSigner: false, isWritable: false }], bytes([2]), pid(isPrivate, market))]);
   // Post a signed Pyth update and settle on it. `receiver` is a PythSolanaReceiver (pro-compatible ids).
   // Full verification takes more than one transaction: sign them all at once, send in order.
   async function settleWithPrice(wallet, market, isPrivate, updates, receiver) {
     const builder = receiver.newTransactionBuilder({ closeUpdateAccounts: true });
     await builder.addPostPriceUpdates(updates);
     await builder.addPriceConsumerInstructions(async priceAccountFor => [{ signers: [], instruction:
-      ix([w(new PublicKey(market)), { pubkey: priceAccountFor("0x" + hex(FEED)), isSigner: false, isWritable: false }], bytes([2]), pid(isPrivate)) }]);
+      ix([w(new PublicKey(market)), { pubkey: priceAccountFor("0x" + hex(FEED)), isSigner: false, isWritable: false }], bytes([2]), pid(isPrivate, market)) }]);
     const built = await builder.buildVersionedTransactions({ computeUnitPriceMicroLamports: 50000 });
     const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
     for (const { tx, signers } of built) {
@@ -106,8 +112,24 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
     }
     return signature;
   }
-  const claim = (wallet, market, position, isPrivate = false) => send(wallet, [ix([w(new PublicKey(market)), w(new PublicKey(position)), w(wallet.publicKey, true)], bytes([3]), pid(isPrivate))]);
-  const pid = isPrivate => isPrivate ? PRIVATE_PROGRAM : PROGRAM;
+  const claim = (wallet, market, position, isPrivate = false) => send(wallet, [ix([w(new PublicKey(market)), w(new PublicKey(position)), w(wallet.publicKey, true)], bytes([3]), pid(isPrivate, market))]);
+  const privateProgram = market => privateOf.get(String(market)) || PRIVATE_PROGRAM;
+  const pid = (isPrivate, market) => isPrivate ? privateProgram(market) : PROGRAM;
+  // Every market where this wallet still has an unclaimed private bet, on either deployment.
+  async function myMarkets(owner) {
+    const list = [];
+    for (const program of [PRIVATE_PROGRAM, OLD_PRIVATE_PROGRAM]) {
+      const found = await conn.getProgramAccounts(program, { commitment: "confirmed", filters: [{ dataSize: 112 }, { memcmp: { offset: 48, bytes: owner.toBase58() } }] });
+      const count = new Map();
+      for (const { account: { data: d } } of found) {
+        if (d[1] === 1) continue;
+        const market = new PublicKey(d.slice(16, 48)).toBase58();
+        count.set(market, (count.get(market) || 0) + 1);
+      }
+      for (const [market, bets] of count) list.push({ market, bets, old: program === OLD_PRIVATE_PROGRAM });
+    }
+    return list;
+  }
   const system = { pubkey: SystemProgram.programId, isSigner: false, isWritable: false };
   async function createPrivateMarket(wallet, strikeUsd, closeInSlots = 600, windowSlots = 9000, stakeSol = 0.01, revealSlots = 2400) {
     const m = await newAccount(wallet, 128, PRIVATE_PROGRAM);
@@ -118,17 +140,17 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
   }
   // onSecret runs BEFORE sending: a bet whose salt is lost can never be revealed.
   async function commit(wallet, market, side, onSecret) {
-    const cm = await newAccount(wallet, 112, PRIVATE_PROGRAM);
+    const cm = await newAccount(wallet, 112, privateProgram(market));
     const salt = crypto.getRandomValues(new Uint8Array(32));
     const marketKey = new PublicKey(market);
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes([side], salt, marketKey.toBytes(), wallet.publicKey.toBytes())));
     onSecret(hex(hash), { side, salt: hex(salt) });
     const keys = [w(marketKey), w(cm.kp.publicKey), w(wallet.publicKey, true), system];
-    return send(wallet, [cm.create, ix(keys, bytes([5], hash), PRIVATE_PROGRAM)], [cm.kp]);
+    return send(wallet, [cm.create, ix(keys, bytes([5], hash), privateProgram(market))], [cm.kp]);
   }
-  const reveal = (wallet, market, position, side, salt) => send(wallet, [ix([w(new PublicKey(market)), w(new PublicKey(position)), { pubkey: wallet.publicKey, isSigner: true, isWritable: false }], bytes([6, side], unhex(salt)), PRIVATE_PROGRAM)]);
+  const reveal = (wallet, market, position, side, salt) => send(wallet, [ix([w(new PublicKey(market)), w(new PublicKey(position)), { pubkey: wallet.publicKey, isSigner: true, isWritable: false }], bytes([6, side], unhex(salt)), privateProgram(market))]);
   async function findCommits(market, owner) {
-    const found = await conn.getProgramAccounts(PRIVATE_PROGRAM, { commitment: "confirmed", filters: [{ dataSize: 112 }, { memcmp: { offset: 16, bytes: market } }, { memcmp: { offset: 48, bytes: owner.toBase58() } }] });
+    const found = await conn.getProgramAccounts(privateProgram(market), { commitment: "confirmed", filters: [{ dataSize: 112 }, { memcmp: { offset: 16, bytes: market } }, { memcmp: { offset: 48, bytes: owner.toBase58() } }] });
     return found.map(({ pubkey, account: { data: d } }) => ({ address: pubkey.toBase58(), side: d[0], claimed: d[1] === 1, revealed: d[2] === 1, commitment: hex(d.slice(80, 112)) }));
   }
   // Bets are recovered from the chain, so a lost confirmation or a cleared browser does not lose them.
@@ -136,5 +158,5 @@ export function makeClient(web3, conn, { pollMs = 1500 } = {}) {
     const found = await conn.getProgramAccounts(PROGRAM, { commitment: "confirmed", filters: [{ dataSize: 80 }, { memcmp: { offset: 16, bytes: market } }, { memcmp: { offset: 48, bytes: owner.toBase58() } }] });
     return found.map(({ pubkey, account }) => ({ address: pubkey.toBase58(), side: account.data[0], claimed: account.data[1] === 1 }));
   }
-  return { settleWithPrice, createPrivateMarket, commit, reveal, findCommits, findPositions, readFeed, parseFeed, readMarket, createMarket, bet, settle, claim, FEED_ACCT };
+  return { myMarkets, settleWithPrice, createPrivateMarket, commit, reveal, findCommits, findPositions, readFeed, parseFeed, readMarket, createMarket, bet, settle, claim, FEED_ACCT };
 }
